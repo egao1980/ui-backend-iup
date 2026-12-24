@@ -2,7 +2,7 @@
 
 `ui-protocol` backend that shows a program in native widgets through IUP 4 (`cl-stack-iup`): Win32 on Windows, Cocoa on macOS, GTK 3 on Linux. Slice U2 of [ui.md](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md).
 
-Needs `ui-protocol` 0.3.0 and `cl-stack-iup` 4.0.0.1. Loading the system loads the IUP library; no `load-*` call is needed.
+Needs `ui-protocol` 0.3.0 and `cl-stack-iup` 4.0.0.2. Loading the system loads the IUP library; no `load-*` call is needed.
 
 ## Example
 
