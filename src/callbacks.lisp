@@ -252,5 +252,11 @@ name as an upper-case keyword, then the value."
 
 (defun on-tray-click (backend mount element button pressed double)
   (declare (ignore element double))
-  (when (and (eql button 1) (eql pressed 1))
-    (dispatch backend mount :click)))
+  (when (eql pressed 1)
+    (case button
+      (1 (dispatch backend mount :click))
+      ;; where IUP's tray keeps no MENU (GTK), the backend pops the menu up
+      ;; itself; a backend that shows nothing pops nothing
+      (3 (let ((menu (mount-part mount :menu)))
+           (when (and menu (iup-backend-show backend))
+             (iup:iup-popup menu iup:+iup-mousepos+ iup:+iup-mousepos+)))))))

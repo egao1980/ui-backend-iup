@@ -23,3 +23,25 @@
            (not (uiop:os-macosx-p))
            (not (uiop:getenvp "DISPLAY")))
   (ui-backend-iup-ci-start-display))
+
+;;; macOS: the tests can hang inside Cocoa where no Lisp interrupt is taken
+;;; (ui-backend-iup#3), and the canned test workflow has no job timeout. One
+;;; hung job holds the only self-hosted Mac, so the process ends itself.
+
+(defparameter *ui-backend-iup-ci-deadline-seconds* 480)
+
+(defun ui-backend-iup-ci-start-deadline ()
+  (let ((seconds *ui-backend-iup-ci-deadline-seconds*))
+    #+sbcl
+    (sb-thread:make-thread
+     (lambda ()
+       (sleep seconds)
+       (format *error-output* "~&; ci: the tests did not end within ~D seconds: exit 124~%"
+               seconds)
+       (finish-output *error-output*)
+       (sb-ext:exit :code 124 :abort t))
+     :name "ui-backend-iup ci deadline")
+    (format t "~&; ci: the test process ends itself after ~D seconds~%" seconds)))
+
+(when (uiop:os-macosx-p)
+  (ui-backend-iup-ci-start-deadline))

@@ -572,17 +572,23 @@ True when it sits there now."))
 (defmethod place-child (backend (placement (eql :tray-menu)) parent child)
   ;; a tray's menu is a plain menu: the submenu made for it goes
   (let ((submenu (mount-part child :control))
-        (menu (mount-part child :container)))
+        (menu (mount-part child :container))
+        (tray (mount-part parent :control)))
     (unless (cffi:pointer-eq submenu menu)
       (iup:iup-detach menu)
       (unregister-element backend submenu)
       (iup:iup-destroy submenu)
       (setf (mount-parts child) (list :outer menu :control menu :container menu)))
-    (set-handle-attribute (mount-part parent :control) "MENU" menu)
+    (set-handle-attribute tray "MENU" menu)
+    ;; a tray that does not keep MENU (GTK's XEmbed tray): the backend keeps
+    ;; the menu and ON-TRAY-CLICK pops it up
+    (setf (mount-part parent :menu)
+          (and (cffi:null-pointer-p (iup:iup-get-attribute-handle tray "MENU")) menu))
     t))
 
 (defmethod unplace-child (backend (placement (eql :tray-menu)) parent child)
   (declare (ignore backend child))
+  (setf (mount-part parent :menu) nil)
   (set-handle-attribute (mount-part parent :control) "MENU" nil))
 
 (defmethod place-child (backend (placement (eql :toplevel)) parent child)

@@ -69,7 +69,7 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 | `dialog` | `dialog` | `:container` a `vbox`; `PARENTDIALOG` is the window above |
 | `alert` | `dialog` | `:label` the text; `:container` an `hbox` with one `button` per entry of `buttons` |
 | `file-chooser` | `filedlg` | |
-| `tray` | `tray` | a `menu` child is the tray's `MENU` |
+| `tray` | `tray` | a `menu` child is the tray's `MENU`; on GTK, whose tray (XEmbed) has no `MENU`, the backend keeps the menu and pops it up on a press of button 3 |
 | `menu-bar` | `menu` | `:container` the control |
 | `menu` | `submenu` | `:container` a `menu`; under a tray the control is the `menu` |
 | `menu-item` | `menuitem` | title is the label, a tab, the shortcut |
