@@ -33,6 +33,9 @@ NIL: mapped and never shown.")
             :documentation "True while BACKEND-RUN-LOOP is in IupMainLoop.")
    (waiting :initform 0 :accessor backend-waiting
             :documentation "> 0 while BACKEND-WAIT pumps: the driver steps the run.")
+   (busy :initform 0 :accessor backend-busy
+         :documentation "> 0 while an op or BACKEND-COMMIT is on the stack: IUP calls in
+there pump messages (IupShow), and a posted one must wait for the op to return.")
    (draining :initform nil :accessor backend-draining)
    (repost :initform nil :accessor backend-repost)
    (woken :initform nil :accessor backend-woken
@@ -66,6 +69,21 @@ file-chooser open the OS dialog."
 
 (defun started-backend ()
   (bt:with-lock-held (*started-lock*) *started*))
+
+(defun call-with-op (backend thunk)
+  "THUNK as the body of an op or of BACKEND-COMMIT, under IUP's float traps.
+A POSTMESSAGE_CB that IUP delivers inside it (showing a dialog pumps messages)
+is not served there: it is posted again when the outermost op returns."
+  (incf (backend-busy backend))
+  (unwind-protect (binding:with-iup-float-traps (funcall thunk))
+    (when (and (zerop (decf (backend-busy backend)))
+               ;; inside DRAIN the re-post is DRAIN's, after its step
+               (not (backend-draining backend))
+               (shiftf (backend-repost backend) nil))
+      (post-message backend))))
+
+(defmacro with-op ((backend) &body body)
+  `(call-with-op ,backend (lambda () ,@body)))
 
 ;;; ---- Mounts ----
 

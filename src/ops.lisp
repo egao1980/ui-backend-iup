@@ -5,7 +5,7 @@
 ;;; the op do nothing, so one failed create is one error.
 
 (defmethod ui:backend-create ((backend iup-backend) handle node props)
-  (binding:with-iup-float-traps
+  (with-op (backend)
     (let* ((shape (or (node-shape node) *leaf-shape*))
            (mount (make-mount handle node shape))
            (*journal* t)
@@ -37,7 +37,7 @@
 (defmethod ui:backend-set ((backend iup-backend) handle prop value node)
   (let ((mount (find-mount backend handle)))
     (when mount
-      (binding:with-iup-float-traps
+      (with-op (backend)
         (setf (mount-node mount) node
               (mount-prop mount prop) value)
         (with-echo-mark (mount)
@@ -52,7 +52,7 @@
           (append (subseq children 0 at) (list handle) (nthcdr at children)))))
 
 (defmethod ui:backend-insert ((backend iup-backend) parent handle index)
-  (binding:with-iup-float-traps
+  (with-op (backend)
     (let ((child (find-mount backend handle))
           (above (find-mount backend parent)))
       (when above
@@ -66,7 +66,7 @@
       (setf (backend-dirty backend) t))))
 
 (defmethod ui:backend-remove ((backend iup-backend) parent handle)
-  (binding:with-iup-float-traps
+  (with-op (backend)
     (let ((child (find-mount backend handle))
           (above (find-mount backend parent)))
       (when above
@@ -109,7 +109,7 @@ parent's element goes with that element."
 (defmethod ui:backend-destroy ((backend iup-backend) handle)
   (let ((mount (find-mount backend handle)))
     (when mount
-      (binding:with-iup-float-traps
+      (with-op (backend)
         (destroy-mount backend mount)
         (setf (backend-dirty backend) t)))))
 
@@ -120,7 +120,7 @@ parent's element goes with that element."
         do (iup:iup-destroy element)))
 
 (defmethod ui:backend-commit ((backend iup-backend))
-  (binding:with-iup-float-traps
+  (with-op (backend)
     (collect-garbage backend)
     ;; oldest first: a window is up before the dialogs it owns
     (dolist (mount (copy-list (backend-toplevels backend)))

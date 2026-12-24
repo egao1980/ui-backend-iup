@@ -74,6 +74,7 @@ was never mounted."
               (backend-garbage backend) '()
               (backend-in-loop backend) nil
               (backend-waiting backend) 0
+              (backend-busy backend) 0
               (backend-draining backend) nil
               (backend-repost backend) nil
               (backend-asking backend) nil
@@ -151,8 +152,12 @@ node that left while the dialog was open is destroyed when the call returns."
   "The body of POSTMESSAGE_CB. Under IupMainLoop: the queued calls, one
 UI-RUN-STEP, then the waiting choosers. Inside BACKEND-WAIT the driver steps
 the run, so only the calls and the choosers run. A message that arrives while
-one is being served (a nested loop: IupPopup) asks for another one after it."
-  (cond ((plusp (backend-waiting backend))
+an op or a commit is on the stack (IupShow pumps messages), or while one is
+being served (a nested loop: IupPopup), asks for another one after it: ops,
+commits and steps are never re-entered."
+  (cond ((plusp (backend-busy backend))
+         (setf (backend-repost backend) t))
+        ((plusp (backend-waiting backend))
          (run-posts backend)
          (answer-choosers backend))
         ((backend-draining backend)
