@@ -112,9 +112,14 @@
     (ok (same-element-p (iup:iup-get-attribute-handle (native run '("w")) "MENU")
                         (native run '("w" "bar")))
         "the menu bar is the dialog's MENU")
-    (ok (same-element-p (iup:iup-get-attribute-handle (native run '("tray")) "MENU")
-                        (native run '("tray" "tray-menu")))
-        "the tray's menu is its MENU")))
+    (if (equal "GTK" (iup:iup-get-global "DRIVER"))
+        ;; IUP's GTK tray (XEmbed) does not support MENU: the backend keeps
+        ;; the menu and pops it up from the tray click (ui-backend-iup#4)
+        (ok (native run '("tray" "tray-menu"))
+            "GTK: the tray has no MENU, the backend keeps the menu element")
+        (ok (same-element-p (iup:iup-get-attribute-handle (native run '("tray")) "MENU")
+                            (native run '("tray" "tray-menu")))
+            "the tray's menu is its MENU"))))
 
 (deftest labelled-inputs
   (with-iup-run (run (sink))
