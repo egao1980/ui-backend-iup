@@ -1,0 +1,17 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Linux: scripts/ci/pre-install.lisp installs the GTK 3 runtime and Xvfb,
+# scripts/ci/pre-test.lisp starts Xvfb and sets DISPLAY. The GUI tests run on
+# every system and are never skipped.
+jobs:
+  test:
+    uses: egao1980/cl-repository/.github/workflows/test-system.yml@main
+    with:
+      system: ui-backend-iup

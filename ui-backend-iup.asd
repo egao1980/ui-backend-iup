@@ -1,12 +1,23 @@
 (defsystem "ui-backend-iup"
-  :version "0.0.1"
+  :version "0.1.0"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ((:version "ui-protocol" "0.3.0"))
+  :depends-on ((:version "ui-protocol" "0.3.0")
+               (:version "cl-stack-iup" "4.0.0.1")
+               "cffi"
+               "bordeaux-threads")
   :serial t
   :pathname "src"
-  :components ((:file "package"))
+  :components ((:file "package")
+               (:file "conditions")
+               (:file "native")
+               (:file "backend")
+               (:file "mapping")
+               (:file "callbacks")
+               (:file "ops")
+               (:file "loop")
+               (:file "services"))
   :in-order-to ((test-op (test-op "ui-backend-iup/tests"))))
 
 (defsystem "ui-backend-iup/tests"

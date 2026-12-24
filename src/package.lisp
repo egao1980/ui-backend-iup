@@ -3,6 +3,11 @@
 
 (defpackage #:ui-backend-iup
   (:use #:cl)
+  (:local-nicknames (#:ui #:ui-protocol)
+                    (#:canvas #:canvas-protocol)
+                    (#:iup #:cl-stack-iup.ffi)
+                    (#:binding #:cl-stack-iup)
+                    (#:bt #:bordeaux-threads))
   (:documentation "ui-protocol backend on IUP 4 native widgets.")
   (:export
    ;; the backend
