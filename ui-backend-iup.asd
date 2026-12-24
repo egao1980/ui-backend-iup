@@ -1,19 +1,48 @@
 (defsystem "ui-backend-iup"
-  :version "0.0.1"
+  :version "0.1.0"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ((:version "ui-protocol" "0.3.0"))
+  :depends-on ((:version "ui-protocol" "0.3.0")
+               (:version "cl-stack-iup" "4.0.0.2")
+               "cffi"
+               "bordeaux-threads")
   :serial t
   :pathname "src"
-  :components ((:file "package"))
+  :components ((:file "package")
+               (:file "conditions")
+               (:file "native")
+               (:file "backend")
+               (:file "mapping")
+               (:file "callbacks")
+               (:file "ops")
+               (:file "loop")
+               (:file "services"))
   :in-order-to ((test-op (test-op "ui-backend-iup/tests"))))
 
 (defsystem "ui-backend-iup/tests"
-  :depends-on ("ui-backend-iup" (:version "rove" "0.15.1") (:version "rove-fixtures" "0.1.2"))
+  :depends-on ("ui-backend-iup"
+               "ui-protocol/headless"
+               "ui-protocol/gallery"
+               "canvas-protocol"
+               (:version "cl-stack-iup" "4.0.0.2")
+               "cffi"
+               "bordeaux-threads"
+               (:version "rove" "0.15.1")
+               (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
   :serial t
-  :components ((:file "package"))
+  :components ((:file "package")
+               (:file "support")
+               (:file "surface-test")
+               (:file "mapping-test")
+               (:file "gallery-test")
+               (:file "events-test")
+               (:file "perform-test")
+               (:file "loop-test")
+               (:file "dialogs-test")
+               (:file "errors-test")
+               (:file "shown-stop-test"))
   :perform (test-op (o c)
-             (unless (symbol-call :rove :run c)
-               (error "tests failed for ~A" (component-name c)))))
+                    (unless (symbol-call :rove :run c)
+                      (error "tests failed for ~A" (component-name c)))))

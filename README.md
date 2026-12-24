@@ -1,5 +1,131 @@
 # ui-backend-iup
 
-`ui-protocol` backend that shows a program in native widgets through IUP 4 (`cl-stack-iup`). Slice U2 of [ui.md](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md).
+`ui-protocol` backend that shows a program in native widgets through IUP 4 (`cl-stack-iup`): Win32 on Windows, Cocoa on macOS, GTK 3 on Linux. Slice U2 of [ui.md](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md).
 
-Status: skeleton; the contract is being written.
+Needs `ui-protocol` 0.3.0 and `cl-stack-iup` 4.0.0.2. Loading the system loads the IUP library; no `load-*` call is needed.
+
+## Example
+
+```lisp
+(asdf:load-system "ui-backend-iup")
+
+(defpackage #:counter
+  (:use #:cl)
+  (:local-nicknames (#:ui #:ui-protocol) (#:backend #:ui-backend-iup)))
+(in-package #:counter)
+
+(defclass counter () ())
+
+(defmethod ui:ui-init ((program counter)) 0)
+
+(defmethod ui:ui-update ((program counter) count message)
+  (ecase message
+    (:increment (1+ count))
+    (:reset 0)))
+
+(defmethod ui:ui-view ((program counter) count)
+  (list (ui:window
+         (list (ui:text (format nil "Count: ~D" count) :key "count")
+               (ui:stack (list (ui:button "Add one" :key "add" :on-click :increment)
+                               (ui:button "Reset" :key "reset" :on-click :reset
+                                                  :enabled (plusp count)))
+                         :key "buttons" :direction :horizontal :gap :s))
+         :key "main" :title "Counter")))
+
+;; Returns the last model when the window is closed.
+(ui:run-ui (make-instance 'counter) :backend (backend:make-iup-backend))
+```
+
+## API
+
+Package `ui-backend-iup`.
+
+| Symbol | What |
+|--------|------|
+| `iup-backend` | The backend class. Initargs `:show`, `:native-dialogs`. |
+| `make-iup-backend` `&key (show t) (native-dialogs show)` | A new backend. Does not open IUP: `backend-start` does. |
+| `iup-backend-show`, `iup-backend-native-dialogs-p` | Readers of the two options. |
+| `iup-native-handle` `run key-path &key (part :control)` | The `Ihandle*` of a mounted node's part: `:control`, `:outer`, `:container` or `:label`. `NIL` when no node is there or it has no such part. UI thread only (`ui-wrong-thread` otherwise). |
+| `iup-control-class` `backend node` | Generic. The IUP class of the node's `:control`, a string; `NIL` for a node the backend does not show. Specialise it on a subclass to map a class to another IUP control. |
+| `iup-choose-files` `backend handle` | Generic. Called for a mounted file chooser when `native-dialogs` is true; `handle` is its `filedlg`. Returns the chosen paths, `NIL` when cancelled. The default method runs `IupPopup`. |
+| `iup-call-error`, `iup-call-error-function` | An IUP call failed; the reader gives the C function's name. Inside an op it reaches the program as the `cause` of `ui-protocol:ui-backend-error`. |
+
+Everything else is `ui-protocol`: `run-ui`, `make-ui-run`, `ui-act`, `ui-tree`, `ui-stop`, and the restarts of `ui-backend-error` (`continue`, `abort-run`) and of an unsupported node (`use-placeholder`, `skip-node`).
+
+One `iup-backend` can be started in a process at a time: IUP has one global state. A second `backend-start` signals `ui-protocol:ui-error` and leaves the first run alone.
+
+## Options
+
+- `show` (default `t`): `t` shows windows and the tray icon. `nil` maps every element and never shows it: for tests and for agents that drive the program with `ui-act`. `:inactive` shows windows without taking the focus.
+- `native-dialogs` (default: the value of `show`): true opens the system file dialog for a mounted `file-chooser`, after the commit that mounts it, and answers the program with `:choose` paths or `:cancel`. `nil` opens nothing: the chooser is answered through `ui-act` only.
+
+## Mapping
+
+Each node has a `:control` element. `:outer` is what sits in the parent (the control, unless noted). `:container` holds the node's children.
+
+| Node | IUP control | Parts |
+|------|-------------|-------|
+| `window` | `dialog` | `:container` a `vbox`; a `menu-bar` child is the dialog's `MENU` |
+| `dialog` | `dialog` | `:container` a `vbox`; `PARENTDIALOG` is the window above |
+| `alert` | `dialog` | `:label` the text; `:container` an `hbox` with one `button` per entry of `buttons` |
+| `file-chooser` | `filedlg` | |
+| `tray` | `tray` | a `menu` child is the tray's `MENU`; on GTK, whose tray (XEmbed) has no `MENU`, the backend keeps the menu and pops it up on a press of button 3 |
+| `menu-bar` | `menu` | `:container` the control |
+| `menu` | `submenu` | `:container` a `menu`; under a tray the control is the `menu` |
+| `menu-item` | `menuitem` | title is the label, a tab, the shortcut |
+| `menu-separator` | `menuseparator` | |
+| `stack` | `vbox`, or `hbox` for `:direction :horizontal` | `:container` the control |
+| `grid` | `gridbox` | `:container` the control |
+| `card`, `fieldset` | `frame` | `:container` a `vbox`; a card's footer is a `label` under it |
+| `details` | `expander` | `:container` a `vbox` |
+| `tabs` | `tabs` | one `vbox` pane per tab; `:container` is the active pane |
+| `form` | `vbox` | `:container` the control |
+| `text`, `badge` | `label` | |
+| `code-block` | `text`, `MULTILINE`, `READONLY` | |
+| `kv-list` | `gridbox`, two columns of `label` | |
+| `table` | `table` | |
+| `button`, `submit-button` | `button` | |
+| `text-input`, `number-input` | `text` | with a `label` prop: `:outer` a `vbox` of `:label` and the control |
+| `textarea` | `text`, `MULTILINE` | same |
+| `date-input` | `datepick` | same |
+| `select-input` | `list`, `DROPDOWN` | same |
+| `checkbox` | `toggle` | |
+
+`:enabled nil` is `ACTIVE=NO` on the control. `:visible nil` hides `:outer` and frees its room (`VISIBLE=NO`, `FLOATING=IGNORE`).
+
+Not shown: `drawing-view`, `chart`, and the canvas-only classes `file-input` and `live-region`. `backend-supports-p` is false for them and the protocol's unsupported-node handling applies (`use-placeholder` shows a label, `skip-node` leaves the node out).
+
+A table shows the rows the program gives it. Clicking a sortable column header sends the program's `:on-sort` message; IUP does not sort the rows itself.
+
+## Threads
+
+IUP runs on one thread: the thread that calls `run-ui` (or `ui-run-start`) is the UI thread, and every op, callback and `iup-native-handle` call belongs to it. On macOS that must be the process's main thread (`backend-requires-main-thread-p` is true there); `run-ui` moves there by itself when it can.
+
+Other threads reach a running program through `ui-protocol` (`ui-act`, `ui-send`, `ui-tree`, `ui-call`, `ui-stop`): the backend posts a message to the IUP loop. With no native event loop (a driven run: `ui-run-step` and `backend-wait`), `backend-wait` pumps IUP events itself, so timers and `ui-wait-for` work there too.
+
+Closing the last window with no `:on-close` handler ends the run. IUP never closes a window by itself: the program decides.
+
+## Not in 0.1
+
+- Native shortcuts and app events. Subscriptions are accepted and nothing is delivered natively; a menu item shows its shortcut text and does not bind the key.
+- HiDPI: sizes are IUP's raster pixels, with no scale handling.
+- `:capture`: there are no screenshots; a capture request is refused as unsupported.
+- Modality: a `dialog` or `alert` is a window above its owner, and the owner stays usable.
+- `raw-html` and the native alert box (`:native-alert`): an alert is a dialog built from a label and buttons.
+
+## Accessibility
+
+Open item. The widgets are the platform's own, and an `a11y` label is written to the control's `TIP`. Nobody has checked the result with a screen reader yet: the manual VoiceOver and NVDA check has not been done.
+
+## Tests
+
+```
+cl-repo install
+cl-repo test
+```
+
+The tests open real IUP elements, unshown, so they need a display: on Linux, GTK 3 and an X server (CI installs `libgtk-3-0` and `xvfb` and starts Xvfb through `scripts/ci/`). Nothing is skipped on any system.
+
+## License
+
+MIT.
