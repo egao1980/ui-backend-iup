@@ -162,7 +162,7 @@ same name is shown the same way)."
            (expect path "EXTFILTER" (ext-filter (prop props :filters)) (a "EXTFILTER"))))
         (ui:tray
          (when (prop props :tooltip)
-           (expect path "TIP" (prop props :tooltip) (a "TIP"))))))))
+           (expect path "TITLE" (prop props :tooltip) (a "TITLE"))))))))
 
 (defun probe-children (run class children path)
   (when (member class +containers+)

@@ -53,7 +53,7 @@
                  (("w" "bar" "file") "TITLE" "File")
                  (("w" "bar" "file" "wrap") "VALUE" "ON")
                  (("w" "bar" "file" "plain") "TITLE" "Plain")
-                 (("tray") "TIP" "Sink")
+                 (("tray") "TITLE" "Sink")
                  (("tray" "tray-menu" "quit") "TITLE" "Quit"))
           do (ok (equal expected (attr run path name))
                  (format nil "~S ~A is ~S" path name expected)))
