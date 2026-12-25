@@ -216,6 +216,86 @@
     (ok (< 100 (second (size-of run '("w")))) "the height grows")
     (ok (content-fits-p run))))
 
+;;; A stack that turns: the direction of a stack follows the program
+
+(defun turning-view (model)
+  (list (ui:window
+         (list (ui:text "Head" :key "head")
+               (ui:stack (list (ui:text-input "q" :key "q" :label "Search" :value "seed")
+                               (ui:text "Hidden" :key "hidden" :visible nil)
+                               (ui:button "Go" :key "go"))
+                         :key "turn" :gap :l
+                         :direction (getf model :direction :vertical)
+                         :visible (getf model :visible t)
+                         :enabled (getf model :enabled t))
+               (ui:text "Foot" :key "foot"))
+         :key "w" :title "Turning")))
+
+(defun place-of (run key-path)
+  "(x y) of that node's outermost element in the client area of its window."
+  (let* ((position (attr run key-path "POSITION" :outer))
+         (comma (position #\, position)))
+    (list (parse-integer position :end comma)
+          (parse-integer position :start (1+ comma)))))
+
+(defun turn-parts (run)
+  "The outermost elements of the children of the turning stack, in order."
+  (loop for key in '("q" "hidden" "go")
+        collect (native run (list "w" "turn" key) :outer)))
+
+(deftest a-stack-turns-with-its-direction
+  (with-iup-run (run (make-instance 'recorder :view 'turning-view))
+    (let ((parts (turn-parts run))
+          (field (native run '("w" "turn" "q")))
+          (gap (attr run '("w" "turn") "GAP")))
+      (flet ((in-a-row-p ()
+               (destructuring-bind ((qx qy) (gx gy))
+                   (list (place-of run '("w" "turn" "q")) (place-of run '("w" "turn" "go")))
+                 (and (> gx qx) (= gy qy))))
+             (in-a-column-p ()
+               (destructuring-bind ((qx qy) (gx gy))
+                   (list (place-of run '("w" "turn" "q")) (place-of run '("w" "turn" "go")))
+                 (and (= gx qx) (> gy qy))))
+             (kept-p ()
+               (let ((box (native run '("w" "turn"))))
+                 (and (every #'same-element-p parts (turn-parts run))
+                      (every #'same-element-p parts (native-children box))
+                      (= 3 (iup:iup-get-child-count box))
+                      (same-element-p box (native run '("w" "turn") :container))
+                      (same-element-p box (native run '("w" "turn") :outer))
+                      (same-element-p box (iup:iup-get-child (native run '("w") :container) 1))
+                      (= 3 (iup:iup-get-child-count (native run '("w") :container)))))))
+        (ok (equal "vbox" (native-class run '("w" "turn"))))
+        (ok (in-a-column-p) "built as a column")
+        ;; state only the element holds: no callback told the program
+        (set-native run '("w" "turn" "q") "VALUE" "typed")
+        (send-step run '(:direction :horizontal))
+        (ok (equal "hbox" (native-class run '("w" "turn"))))
+        (ok (in-a-row-p) "laid out in a row")
+        (ok (kept-p) "the same elements, in order, in the same place of the window")
+        (ok (same-element-p field (native run '("w" "turn" "q"))))
+        (ok (equal "typed" (attr run '("w" "turn" "q") "VALUE")) "the field keeps its text")
+        (ok (equal gap (attr run '("w" "turn") "GAP")) "the gap is kept")
+        (ok (equal "NO" (attr run '("w" "turn" "hidden") "VISIBLE")) "a hidden child stays hidden")
+        (ok (content-fits-p run))
+        (send-step run '(:direction :vertical))
+        (ok (equal "vbox" (native-class run '("w" "turn"))))
+        (ok (in-a-column-p) "and back in a column")
+        (ok (kept-p))
+        (ok (equal "typed" (attr run '("w" "turn" "q") "VALUE")))))))
+
+(deftest a-stack-turned-while-off-stays-off
+  (with-iup-run (run (make-instance 'recorder :view 'turning-view))
+    (send-step run '(:visible nil) '(:enabled nil))
+    (send-step run '(:direction :horizontal))
+    (ok (equal "hbox" (native-class run '("w" "turn"))))
+    (ok (equal "NO" (attr run '("w" "turn") "VISIBLE")))
+    (ok (equal "IGNORE" (attr run '("w" "turn") "FLOATING")) "it takes no room")
+    (ok (equal "NO" (attr run '("w" "turn") "ACTIVE")))
+    (send-step run '(:visible t) '(:enabled t))
+    (ok (equal "NO" (attr run '("w" "turn") "FLOATING")))
+    (ok (equal "YES" (attr run '("w" "turn") "ACTIVE")))))
+
 (deftest enabled-and-visible
   (with-iup-run (run (sink))
     (ok (equal "YES" (attr run '("w" "go") "ACTIVE")))
