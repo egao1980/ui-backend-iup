@@ -62,10 +62,13 @@
                :role :submit-button :hideable t)
    (make-shape :button '(ui:button) "button" :role :button :hideable t)
    (make-shape :textarea '(ui:textarea canvas:textarea) "text"
-               :static '(("MULTILINE" . "YES")) :role :text :labelled t :hideable t)
+               :static '(("MULTILINE" . "YES") ("EXPAND" . "HORIZONTAL"))
+               :role :text :labelled t :hideable t)
    (make-shape :text-input '(ui:text-input canvas:text-input) "text"
+               :static '(("EXPAND" . "HORIZONTAL"))
                :role :line-text :labelled t :hideable t)
    (make-shape :number-input '(ui:number-input canvas:number-input) "text"
+               :static '(("EXPAND" . "HORIZONTAL"))
                :role :line-text :labelled t :hideable t)
    (make-shape :date-input '(ui:date-input canvas:date-input) "datepick"
                :role :datepick :labelled t :hideable t)
@@ -611,6 +614,33 @@ True when it sits there now."))
         when (eq :dialog (shape-present (mount-shape above)))
           return (mount-part above :control)))
 
+(defun note-content-size (mount)
+  "Keep the natural size of what the dialog of MOUNT holds -> width, height and
+the width and height kept before (0 at first)."
+  (let ((content (first (element-children (mount-part mount :control)))))
+    (destructuring-bind (old-width . old-height) (or (mount-note mount :content-size) '(0 . 0))
+      (multiple-value-bind (width height)
+          (if content (size-attribute content "NATURALSIZE") (values 0 0))
+        (setf (mount-note mount :content-size) (cons width height))
+        (values width height old-width old-height)))))
+
+(defun grow-dialog (mount)
+  "Lay the dialog of MOUNT out again, and enlarge it when its content came to need
+more room than it has. It never gets smaller, and a size the user or the program
+chose stays while the content's natural size does not grow."
+  (let ((dialog (mount-part mount :control)))
+    (iup:iup-refresh dialog)
+    (multiple-value-bind (width height old-width old-height) (note-content-size mount)
+      (multiple-value-bind (client-width client-height) (size-attribute dialog "CLIENTSIZE")
+        (let ((more-width (if (> width old-width) (max 0 (- width client-width)) 0))
+              (more-height (if (> height old-height) (max 0 (- height client-height)) 0)))
+          (when (or (plusp more-width) (plusp more-height))
+            (multiple-value-bind (outer-width outer-height) (size-attribute dialog "RASTERSIZE")
+              (set-attribute dialog "RASTERSIZE"
+                             (size-text (+ outer-width more-width)
+                                        (+ outer-height more-height))))
+            (iup:iup-refresh dialog)))))))
+
 (defgeneric present (backend how mount)
   (:documentation "BACKEND-COMMIT, for an attached mount whose shape has
 PRESENT = HOW: bring it up the first time, keep its layout later."))
@@ -620,7 +650,7 @@ PRESENT = HOW: bring it up the first time, keep its layout later."))
         (show (iup-backend-show backend)))
     (cond ((mount-note mount :presented)
            (when (backend-dirty backend)
-             (iup:iup-refresh dialog)))
+             (grow-dialog mount)))
           (t
            (let ((owner (owner-dialog mount)))
              (when owner
@@ -632,6 +662,7 @@ PRESENT = HOW: bring it up the first time, keep its layout later."))
            (if show
                (checked-status (iup:iup-show dialog) "IupShow")
                (map-element dialog))
+           (note-content-size mount)
            (setf (mount-note mount :presented) t)))))
 
 (defmethod present (backend (how (eql :tray)) mount)
