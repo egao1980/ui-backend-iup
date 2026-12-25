@@ -93,6 +93,10 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 
 `:enabled nil` is `ACTIVE=NO` on the control. `:visible nil` hides `:outer` and frees its room (`VISIBLE=NO`, `FLOATING=IGNORE`).
 
+`text-input`, `number-input` and `textarea` are as wide as their container (`EXPAND=HORIZONTAL`). A `select-input` is as wide as its widest option.
+
+A window or dialog opens at the natural size of its content, or at the `:width` and `:height` the program gives. When a later commit makes the content need more room, it grows to fit. It never shrinks by itself, and a size the user or the program chose stays while the content needs no more than before.
+
 Not shown: `drawing-view`, `chart`, and the canvas-only classes `file-input` and `live-region`. `backend-supports-p` is false for them and the protocol's unsupported-node handling applies (`use-placeholder` shows a label, `skip-node` leaves the node out).
 
 A table shows the rows the program gives it. Clicking a sortable column header sends the program's `:on-sort` message; IUP does not sort the rows itself.

@@ -1,5 +1,5 @@
 (defsystem "ui-backend-iup"
-  :version "0.1.0"
+  :version "0.1.1"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"

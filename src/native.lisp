@@ -42,6 +42,11 @@ a create that does not finish leaves none behind.")
 (defun integer-attribute (element name)
   (iup:iup-get-int element name))
 
+(defun size-attribute (element name)
+  "The width and the height a WIDTHxHEIGHT attribute holds, as two values."
+  (values (iup:iup-get-int element name)
+          (iup:iup-get-int2 element name)))
+
 (defun set-handle-attribute (element name handle)
   "IupSetAttributeHandle; a NIL HANDLE unsets the attribute."
   (if handle

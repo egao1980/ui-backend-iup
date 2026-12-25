@@ -137,6 +137,85 @@
     (ok (same-element-p (native run '("w" "form" "notes"))
                         (native run '("w" "form" "notes") :outer)))))
 
+;;; Layout: a text field is as wide as its container, a presented window grows
+;;; with its content.
+
+(defun layout-view (model)
+  (list (ui:window
+         (append
+          (list (ui:text (getf model :head "Head") :key "head"))
+          (when (getf model :card)
+            (list (ui:card
+                   (list (ui:text-input "title" :key "title" :label "Title"
+                                                :value "VPN drops every hour")
+                         (ui:text-input "bare" :key "bare" :value "VPN drops every hour")
+                         (ui:number-input "num" :key "num" :value 1234567890)
+                         (ui:textarea "notes" :key "notes" :value "Since Monday")
+                         (ui:text "A line of text much wider than five columns of a field"
+                                  :key "wide"))
+                   :key "card" :title "Card")))
+          (list (ui:stack (list (ui:text-input "q" :key "q" :label "Search")
+                                (ui:button "Go" :key "go"))
+                          :key "row" :direction :horizontal)))
+         :key "w" :title "Layout" :width (getf model :width) :height (getf model :height))))
+
+(defun size-of (run key-path &optional (part :control) (name "RASTERSIZE"))
+  "(width height) of that element."
+  (mapcar #'parse-integer (split (attr run key-path name part) #\x)))
+
+(defun send-step (run &rest messages)
+  (dolist (message messages) (ui:ui-send message run))
+  (ui:ui-run-step run)
+  (pump run))
+
+(defun content-fits-p (run)
+  "True when the window's client area holds the natural size of its content."
+  (every #'>= (size-of run '("w") :control "CLIENTSIZE")
+         (size-of run '("w") :container "NATURALSIZE")))
+
+(deftest text-fields-take-the-width-of-their-container
+  (with-iup-run (run (make-instance 'recorder :view 'layout-view :fields '(:card t)))
+    (flet ((width (path &rest part-and-name) (first (apply #'size-of run path part-and-name))))
+      ;; a box's CLIENTSIZE is its size without its margin
+      (let ((inner (width '("w" "card") :container "CLIENTSIZE")))
+        (dolist (key '("bare" "num" "notes"))
+          (let ((path (list "w" "card" key)))
+            (ok (equal "HORIZONTAL" (attr run path "EXPAND")) key)
+            (ok (= inner (width path)) (format nil "~A is as wide as the card's inside" key))))
+        (ok (equal "HORIZONTAL" (attr run '("w" "card" "title") "EXPAND")))
+        (ok (= inner (width '("w" "card" "title") :outer))
+            "a labelled field's box is as wide as the card's inside")
+        (ok (= (width '("w" "card" "title") :outer "CLIENTSIZE") (width '("w" "card" "title")))
+            "and the field as wide as its box"))
+      (ok (= (width '("w" "row" "q") :outer "CLIENTSIZE") (width '("w" "row" "q")))
+          "the same beside a button")
+      (ok (> (width '("w" "row" "q")) (width '("w" "row" "q") :control "NATURALSIZE"))
+          "where it takes the room the button leaves"))))
+
+(deftest a-window-grows-with-its-content
+  (with-iup-run (run (make-instance 'recorder :view 'layout-view))
+    (let ((before (size-of run '("w"))))
+      (send-step run '(:card t))
+      (let ((grown (size-of run '("w"))))
+        (ok (every #'> grown before) "the window is larger")
+        (ok (content-fits-p run) "and holds the mounted card")
+        (send-step run '(:card nil))
+        (ok (equal grown (size-of run '("w"))) "it does not shrink when the card goes")
+        (send-step run '(:card t))
+        (ok (equal grown (size-of run '("w"))) "nor grow when there is room")))))
+
+(deftest a-window-keeps-the-size-it-was-given
+  ;; 100 is less than the content needs from the start
+  (with-iup-run (run (make-instance 'recorder :view 'layout-view
+                                              :fields '(:width 700 :height 100)))
+    (ok (equal '(700 100) (size-of run '("w"))))
+    (send-step run '(:head "Tail"))
+    (ok (equal '(700 100) (size-of run '("w"))) "a commit that needs no more room")
+    (send-step run '(:card t))
+    (ok (= 700 (first (size-of run '("w")))) "the width had room and stays")
+    (ok (< 100 (second (size-of run '("w")))) "the height grows")
+    (ok (content-fits-p run))))
+
 (deftest enabled-and-visible
   (with-iup-run (run (sink))
     (ok (equal "YES" (attr run '("w" "go") "ACTIVE")))
