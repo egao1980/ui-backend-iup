@@ -19,10 +19,7 @@
              (build-parts backend kind mount control)
              (register-callbacks backend mount control (shape-role shape))
              (setf (mount-props mount) (copy-alist props))
-             (loop for (prop . value) in props
-                   for default = (assoc prop *native-defaults*)
-                   unless (and default (eql value (cdr default)))
-                     do (write-prop backend mount kind prop value))
+             (write-props backend mount props)
              (setf (gethash handle (backend-mounts backend)) mount)
              (when (shape-present shape)
                (setf (backend-toplevels backend)

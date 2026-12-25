@@ -225,6 +225,13 @@ method has no native side."))
           (when (and element (not (eq text :skip)))
             (set-attribute element attribute text)))))))
 
+(defun write-props (backend mount props)
+  "Write PROPS to the new elements of MOUNT, but for what they agree with already."
+  (loop for (prop . value) in props
+        for default = (assoc prop *native-defaults*)
+        unless (and default (eql value (cdr default)))
+          do (write-prop backend mount (mount-kind mount) prop value)))
+
 ;;; every node
 
 (defmethod write-prop (backend mount kind (prop (eql :enabled)) value)
@@ -301,6 +308,30 @@ method has no native side."))
           (footer
            (iup:iup-destroy footer)
            (setf (mount-note mount :footer) nil)))))
+
+;;; stack: the class of a box is its direction, so a stack that turns gets a new box
+
+(defun replace-box (backend mount class)
+  "Put a new box of the IUP CLASS in the place of MOUNT's control. The elements
+of the children move into it, so they keep their state."
+  (let* ((old (mount-part mount :control))
+         (parent (iup:iup-get-parent old))
+         (box (create-element class)))
+    (unless (cffi:null-pointer-p parent)
+      (insert-child parent old box)
+      ;; IupReparent moves between two mapped or two unmapped elements
+      (map-under parent box))
+    (move-content backend mount box)
+    (setf (mount-part mount :control) box
+          (mount-part mount :outer) box)
+    (iup:iup-destroy old)
+    (write-props backend mount (mount-props mount))))
+
+(defmethod write-prop (backend mount (kind (eql :stack)) (prop (eql :direction)) value)
+  (declare (ignore value))
+  (let ((class (iup-control-class backend (mount-node mount))))
+    (unless (string-equal class (iup:iup-get-class-name (mount-part mount :control)))
+      (replace-box backend mount class))))
 
 ;;; tabs: one vbox pane per tab; the content sits in the active pane
 

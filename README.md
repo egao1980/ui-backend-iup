@@ -74,7 +74,7 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 | `menu` | `submenu` | `:container` a `menu`; under a tray the control is the `menu` |
 | `menu-item` | `menuitem` | title is the label, a tab, the shortcut |
 | `menu-separator` | `menuseparator` | |
-| `stack` | `vbox`, or `hbox` for `:direction :horizontal` | `:container` the control |
+| `stack` | `vbox`, or `hbox` for `:direction :horizontal` | `:container` the control; a change of `:direction` puts a new box in its place and moves the children into it |
 | `grid` | `gridbox` | `:container` the control |
 | `card`, `fieldset` | `frame` | `:container` a `vbox`; a card's footer is a `label` under it |
 | `details` | `expander` | `:container` a `vbox` |
