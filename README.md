@@ -2,7 +2,7 @@
 
 `ui-protocol` backend that shows a program in native widgets through IUP 4 (`cl-stack-iup`): Win32 on Windows, Cocoa on macOS, GTK 3 on Linux. Slice U2 of [ui.md](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md).
 
-Needs `ui-protocol` 0.3.0 and `cl-stack-iup` 4.0.0.2. Loading the system loads the IUP library; no `load-*` call is needed.
+Needs `ui-protocol` 0.14.0 and `cl-stack-iup` 4.0.0.3. Loading the system loads the IUP library; no `load-*` call is needed.
 
 ## Example
 
@@ -104,11 +104,12 @@ A table shows the rows the program gives it. Clicking a sortable column header s
 
 ## Secrets
 
-A node marked `:a11y (:secret t)`:
+`:a11y (:secret t)` marks a node and everything below it (0.2.0). A node that moves below a secret container, or whose container gets the mark, changes with it.
 
-- `text-input`, `number-input`: the platform's password control (`PASSWORD=YES`, set before the element is mapped). The program gets what is typed. A field that becomes secret later, or stops being one, gets a new control in its place and keeps its text.
-- `textarea`, `select-input`, `date-input`: refused. IUP has no password mode for them, so the create fails with `iup-unmaskable-secret` inside `ui-backend-error`; after `continue` the node has no element. One that was on screen when it became secret is taken away.
-- `badge`, `code-block`, `alert`: the text is shown as `********`, whatever its length.
+- `text-input`, `number-input`: the platform's password control (`PASSWORD=YES`, set before the element is mapped), with its caption. The program gets what is typed. A field that becomes secret later, or stops being one, gets a new control in its place and keeps its text.
+- `textarea`, `select-input`, `date-input`: refused. IUP has no password mode for them, so the op fails with `iup-unmaskable-secret` inside `ui-backend-error`; after `continue` the node has no element. One that was on screen when it became secret is taken away. When a container's mark takes several away, the condition names one of them.
+- Every other text (titles, labels, cells, pairs, tabs, buttons, menus, a tray's tooltip) is shown as `********`, whatever its length.
+- A `checkbox` still shows on or off: IUP has no mark for it.
 
 ## Threads
 

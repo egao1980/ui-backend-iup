@@ -1,10 +1,10 @@
 (defsystem "ui-backend-iup"
-  :version "0.1.3"
+  :version "0.2.0"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ((:version "ui-protocol" "0.3.0")
-               (:version "cl-stack-iup" "4.0.0.2")
+  :depends-on ((:version "ui-protocol" "0.14.0")
+               (:version "cl-stack-iup" "4.0.0.3")
                "cffi"
                "bordeaux-threads")
   :serial t
@@ -25,7 +25,7 @@
                "ui-protocol/headless"
                "ui-protocol/gallery"
                "canvas-protocol"
-               (:version "cl-stack-iup" "4.0.0.2")
+               (:version "cl-stack-iup" "4.0.0.3")
                "cffi"
                "bordeaux-threads"
                (:version "rove" "0.15.1")

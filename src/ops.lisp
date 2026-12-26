@@ -18,7 +18,13 @@
                    do (set-attribute control name value))
              (build-parts backend kind mount control)
              (register-callbacks backend mount control (shape-role shape))
-             (setf (mount-props mount) (copy-alist props))
+             (setf (mount-props mount) (copy-alist props)
+                   (mount-secret mount) (asked-secret-p backend mount))
+             (when (mount-secret mount)
+               (cond ((member kind *unmaskable-kinds*)
+                      (error 'iup-unmaskable-secret :class (class-name (class-of node))))
+                     ((member kind *password-kinds*)
+                      (set-attribute control "PASSWORD" "YES"))))
              (write-props backend mount props)
              (setf (gethash handle (backend-mounts backend)) mount)
              (when (shape-present shape)
@@ -38,8 +44,10 @@
         (setf (mount-node mount) node
               (mount-prop mount prop) value)
         (with-echo-mark (mount)
-          (write-prop backend mount (mount-kind mount) prop value))
-        (setf (backend-dirty backend) t)))))
+          (write-shown backend mount prop value))
+        (setf (backend-dirty backend) t)
+        (when (eq prop :a11y)
+          (ask-secrecy backend mount))))))
 
 (defun insert-handle (mount handle index)
   "Enter HANDLE at INDEX among the children of MOUNT."
@@ -60,7 +68,10 @@
           (setf (mount-parent child) above
                 (mount-placement child) placement
                 (mount-attached child) (and (place-child backend placement above child) t))))
-      (setf (backend-dirty backend) t))))
+      (setf (backend-dirty backend) t)
+      ;; a node that moved may be below a secret container now, or out of it
+      (when child
+        (ask-secrecy backend child)))))
 
 (defmethod ui:backend-remove ((backend iup-backend) parent handle)
   (with-op (backend)
