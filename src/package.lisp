@@ -22,4 +22,6 @@
    #:iup-choose-files
    ;; a failed IUP call
    #:iup-call-error
-   #:iup-call-error-function))
+   #:iup-call-error-function
+   #:iup-unmaskable-secret
+   #:iup-unmaskable-secret-class))

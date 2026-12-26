@@ -1,6 +1,6 @@
 (in-package #:ui-backend-iup)
 
-;;; The one condition of the backend. The protocol wraps it in
+;;; The conditions of the backend. The protocol wraps them in
 ;;; UI-BACKEND-ERROR (operation, cause) with CONTINUE and ABORT-RUN; the
 ;;; backend adds no restart of its own.
 
@@ -14,3 +14,13 @@
                      (iup-call-error-function condition)
                      (iup-call-error-detail condition))))
   (:documentation "An IUP call failed: IupCreate returned NULL, IupMap an error code."))
+
+(define-condition iup-unmaskable-secret (error)
+  ((class :initarg :class :reader iup-unmaskable-secret-class
+          :documentation "The node class, such as UI-PROTOCOL:TEXTAREA."))
+  (:report (lambda (condition stream)
+             (format stream "IUP has no control that hides the text of a ~(~A~), and the node is ~
+                             marked :a11y (:secret t). Use a text-input or a number-input for a secret."
+                     (iup-unmaskable-secret-class condition))))
+  (:documentation "A secret node of a class IUP can only show in clear. It is not
+shown at all."))
