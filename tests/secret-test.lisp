@@ -123,3 +123,122 @@ gets the run and a function that gives the causes so far, oldest first."
      (ui:ui-send '(:secret t) run)
      (ui:ui-run-step run)
      (check-refused run (funcall causes)))))
+
+;;; ---- below a secret container (#16) ----
+
+(defun native-texts (ih)
+  "Every text the element IH and those under it show; not what a password control holds."
+  (flet ((value (name) (iup:iup-get-attribute ih name))
+         (upto (name) (or (parse-integer (or (iup:iup-get-attribute ih name) "") :junk-allowed t)
+                          0)))
+    (remove nil
+            (append
+             (list (value "TITLE") (value "TIP") (value "CUEBANNER")
+                   (and (not (equal "YES" (value "PASSWORD"))) (value "VALUE")))
+             (when (equalp "tabs" (iup:iup-get-class-name ih))
+               (loop for i below 3 collect (value (format nil "TABTITLE~D" i))))
+             (when (equalp "table" (iup:iup-get-class-name ih))
+               (loop for column from 1 to (upto "NUMCOL")
+                     collect (value (format nil "TITLE~D" column))
+                     append (loop for line from 1 to (upto "NUMLIN")
+                                  collect (value (format nil "~D:~D" line column)))))
+             (mapcan #'native-texts (native-children ih))))))
+
+(defun vault-things (s)
+  "Nodes with the text S wherever they take one, each with a run key."
+  (flet ((key (name) (ui:run-key name)))
+    (list (ui:text s :key (key "text"))
+          (ui:badge s :key (key "badge"))
+          (ui:code-block s :key (key "code"))
+          (ui:kv-list (list (cons s s)) :key (key "pairs"))
+          (ui:button s :on-click :go :key (key "button"))
+          (ui:card (ui:text s :key "leaf") :title s :footer s :key (key "card"))
+          (ui:fieldset (ui:text s :key "leaf") :legend s :key (key "fieldset"))
+          (ui:details s (ui:text s :key "leaf") :open t :key (key "details"))
+          (ui:tabs (list (cons "one" s) (cons "two" s)) :active "two" :on-select :tab
+                                                        :key (key "tabs") :content (ui:text s :key "leaf"))
+          (ui:table (list (list :c s)) (list (canvas:column s :c :name s :sortable t))
+                    :sort s :on-sort :sort :key (key "table"))
+          (ui:text-input "p" :label "In" :value s :on-change :p :key (key "input")))))
+
+(defun vault-view (things)
+  "A view of THINGS in the open; with :PLACE :HIDDEN two levels below a secret
+container; with :UNMARKED there, the mark gone."
+  (lambda (model)
+    (let ((place (getf model :place)))
+      (ui:window (list (ui:stack (and (null place) things) :key "open")
+                       (ui:stack (ui:stack (and place things) :key "inner")
+                                 :key "vault"
+                                 :a11y (and (not (eq place :unmarked)) '(:secret t))))
+                 :key "w" :title "Vault"))))
+
+(defun put (run place)
+  (ui:ui-send (list :place place) run)
+  (ui:ui-run-step run))
+
+(defun shown-in-clear-p (run)
+  (some (lambda (text) (search "zanzibar" text)) (native-texts (native run '("w")))))
+
+(deftest nodes-that-move-below-a-secret-container
+  (flet ((path (name) (list "w" "vault" "inner" (ui:run-key name))))
+    (with-iup-run (run (make-instance 'recorder :view (vault-view (vault-things "zanzibar"))))
+      (ok (shown-in-clear-p run) "in the open")
+      (put run :hidden)
+      (ok (not (shown-in-clear-p run)))
+      (ok (equal "********" (attr run (path "text") "TITLE")))
+      (ok (native-hides-p run (path "input")) "a field is a password control")
+      (ok (equal "In" (attr run (path "input") "TITLE" :label)) "with its caption")
+      (type-text run (path "input") "swordfish")
+      (ui:ui-run-step run)
+      (ok (equal "swordfish" (getf (ui:ui-model run) :p)) "the program gets what is typed")
+      (put run :unmarked)
+      (ok (equal "zanzibar" (attr run (path "text") "TITLE")) "the mark goes")
+      (ok (not (native-hides-p run (path "input"))))
+      (put run :hidden)
+      (ok (not (shown-in-clear-p run)) "the mark comes back, on a container")
+      (ok (native-hides-p run (path "input"))))))
+
+(deftest nodes-mounted-below-a-secret-container
+  (with-iup-run (run (make-instance 'recorder :view (vault-view (vault-things "zanzibar"))
+                                              :fields '(:place :hidden)))
+    (ok (not (shown-in-clear-p run)))
+    (ok (native-hides-p run (list "w" "vault" "inner" (ui:run-key "input"))))))
+
+(deftest what-iup-cannot-hide-goes-below-a-secret-container
+  (let ((things (list (ui:text "before" :key (ui:run-key "before"))
+                      (ui:textarea "a" :key (ui:run-key "a") :value "zanzibar")
+                      (ui:date-input "d" :key (ui:run-key "d") :value "1999-12-31"))))
+    (dolist (steps '((nil :hidden) (:unmarked :hidden) (:hidden)))
+      (call-with-refusals
+       (make-instance 'recorder :view (vault-view things) :fields (list :place (first steps)))
+       (lambda (run causes)
+         (dolist (place (rest steps)) (put run place))
+         (ok (funcall causes) (format nil "~S: refused" steps))
+         (ok (every (lambda (c) (typep c 'backend:iup-unmaskable-secret)) (funcall causes)))
+         (dolist (key '("a" "d"))
+           (ok (null (native run (list "w" "vault" "inner" (ui:run-key key))))
+               (format nil "~A has no element" key)))
+         (ok (equal '("********")
+                    (child-titles (native run '("w" "vault" "inner") :container)))
+             "their sibling stays, with marks"))))))
+
+(deftest the-other-texts-of-a-secret-node
+  (let ((mark '(:secret t)) (s "zanzibar"))
+    (with-iup-run (run (make-instance
+                        'recorder
+                        :view (lambda (model)
+                                (declare (ignore model))
+                                (list (ui:window
+                                       (list (ui:menu-bar
+                                              (ui:menu s (ui:menu-item s :shortcut "Ctrl+z" :key "i")
+                                                       :key "m")
+                                              :key "bar" :a11y mark)
+                                             (ui:alert s :title s :buttons (list (cons s :b))
+                                                         :key "alert" :a11y mark))
+                                       :key "w" :title s :a11y mark)
+                                      (ui:tray :tooltip s :key "tray" :a11y mark)))))
+      (ok (equal "********" (attr run '("w") "TITLE")))
+      (ok (equal "********" (attr run '("w" "bar" "m") "TITLE")))
+      (ok (equal (format nil "********~C********" #\Tab) (attr run '("w" "bar" "m" "i") "TITLE")))
+      (ok (notany (lambda (text) (search s text)) (native-texts (native run '("w" "alert")))))
+      (ok (equal "********" (attr run '("tray") "TITLE"))))))

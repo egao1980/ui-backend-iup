@@ -27,7 +27,7 @@ other action has no native state to set first.")
       (binding:with-iup-float-traps
         (setf (mount-prop mount prop) (first payload))
         (with-echo-mark (mount)
-          (write-prop backend mount (mount-kind mount) prop (first payload)))))
+          (write-shown backend mount prop (first payload)))))
     (when (member action *chooser-answers*)
       (setf (backend-choosers backend) (delete handle (backend-choosers backend))))
     (call-next-method)))

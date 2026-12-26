@@ -93,6 +93,7 @@ is not served there: it is posted again when the outermost op returns."
   node
   shape
   (props '())                           ; alist, as last written
+  (secret nil)                          ; true when it is drawn as a secret (ASK-SECRECY)
   (parts '())                           ; plist :outer :control :container :label
   (parent nil)                          ; the parent's mount, once inserted
   (children '())                        ; child handles in protocol order, mounted or not
