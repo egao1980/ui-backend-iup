@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      os-json:
+        description: JSON array of runner labels (the macOS job may show windows on a desktop)
+        type: string
+        default: '["ubuntu-latest","macos-latest","windows-latest"]'
 
 # Linux: scripts/ci/pre-install.lisp installs the GTK 3 runtime and Xvfb,
 # scripts/ci/pre-test.lisp starts Xvfb and sets DISPLAY. The GUI tests run on
@@ -15,3 +20,4 @@ jobs:
     uses: egao1980/cl-repository/.github/workflows/test-system.yml@main
     with:
       system: ui-backend-iup
+      os-json: ${{ inputs.os-json || '["ubuntu-latest","macos-latest","windows-latest"]' }}

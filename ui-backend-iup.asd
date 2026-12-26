@@ -1,5 +1,5 @@
 (defsystem "ui-backend-iup"
-  :version "0.1.2"
+  :version "0.1.3"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -42,6 +42,7 @@
                (:file "loop-test")
                (:file "dialogs-test")
                (:file "errors-test")
+               (:file "secret-test")
                (:file "shown-stop-test"))
   :perform (test-op (o c)
                     (unless (symbol-call :rove :run c)

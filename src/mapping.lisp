@@ -209,6 +209,23 @@ as ENCODER gives it. :SKIP from the encoder writes nothing; NIL unsets.")
 (defparameter *native-defaults* '((:enabled . t) (:visible . t))
   "Props a new element already agrees with: BACKEND-CREATE does not write them.")
 
+;;; Secrets (#14): a node marked :A11Y (:SECRET T). A one-line text control has
+;;; PASSWORD, which IUP reads when it maps the element. A multi-line text, a list
+;;; and a datepick have nothing like it: those nodes are refused (WRITE-SECRET).
+;;; The :TEXT of a badge, a code block or an alert, which nobody types into, is
+;;; written as marks.
+
+(defparameter *password-kinds* '(:text-input :number-input))
+
+(defparameter *unmaskable-kinds* '(:textarea :select-input :date-input))
+
+(defparameter *marks* "********"
+  "What stands for the :TEXT of a secret node, whatever its length.")
+
+(defun secret-p (mount)
+  (let ((a11y (mount-prop mount :a11y)))
+    (and (listp a11y) (getf a11y :secret) t)))
+
 (defgeneric write-prop (backend mount kind prop value)
   (:documentation "Write PROP = VALUE of the node at MOUNT to its elements.
 The default method takes the row of *ATTRIBUTES*; a prop with no row and no
@@ -221,9 +238,52 @@ method has no native side."))
     (when row
       (destructuring-bind (part attribute encoder) (cddr row)
         (let ((element (mount-part mount part))
-              (text (funcall encoder value)))
+              (text (funcall encoder (if (and (eq prop :text) (secret-p mount))
+                                         *marks*
+                                         value))))
           (when (and element (not (eq text :skip)))
             (set-attribute element attribute text)))))))
+
+(defun replace-text (backend mount)
+  "Put a new text control in the place of MOUNT's, with PASSWORD as the node says
+now: a mapped control does not change it. What the control holds stays."
+  (let* ((shape (mount-shape mount))
+         (old (mount-part mount :control))
+         (text (attribute old "VALUE"))
+         (parent (iup:iup-get-parent old))
+         (new (create-element (iup-control-class backend (mount-node mount)))))
+    (loop for (name . value) in (shape-static shape)
+          do (set-attribute new name value))
+    (set-attribute new "PASSWORD" (yes-no (secret-p mount)))
+    (register-callbacks backend mount new (shape-role shape))
+    (insert-child parent old new)
+    (map-under parent new)
+    (when (cffi:pointer-eq old (mount-part mount :outer))
+      (setf (mount-part mount :outer) new))
+    (setf (mount-part mount :control) new)
+    (unregister-element backend old)
+    (iup:iup-destroy old)
+    (write-props backend mount (mount-props mount))
+    (set-attribute new "VALUE" text)
+    (setf (backend-dirty backend) t)))
+
+(defun write-secret (backend mount)
+  "Make the control of MOUNT hide its text, or show it, as the node says."
+  (let ((kind (mount-kind mount))
+        (secret (secret-p mount))
+        (control (mount-part mount :control)))
+    (cond ((member kind *password-kinds*)
+           (unless (eq secret (equal "YES" (attribute control "PASSWORD")))
+             (if (mapped-p control)
+                 (replace-text backend mount)
+                 (set-attribute control "PASSWORD" (yes-no secret)))))
+          ((and secret (member kind *unmaskable-kinds*))
+           ;; one that was shown until now goes: its text is on the screen
+           (when (find-mount backend (mount-handle mount))
+             (destroy-mount backend mount))
+           (error 'iup-unmaskable-secret :class (class-name (class-of (mount-node mount)))))
+          ((assoc :text (mount-props mount))
+           (write-prop backend mount kind :text (mount-prop mount :text))))))
 
 (defun write-props (backend mount props)
   "Write PROPS to the new elements of MOUNT, but for what they agree with already."
@@ -256,10 +316,11 @@ method has no native side."))
 
 (defmethod write-prop (backend mount kind (prop (eql :a11y)) value)
   ;; the accessible label reaches TIP only; a tray's TIP is its tooltip
-  (declare (ignore backend kind))
+  (declare (ignore kind))
   (let ((label (and (shape-hideable (mount-shape mount)) (listp value) (getf value :label))))
     (when label
-      (set-attribute (mount-part mount :control) "TIP" (text-of label)))))
+      (set-attribute (mount-part mount :control) "TIP" (text-of label))))
+  (write-secret backend mount))
 
 ;;; window
 

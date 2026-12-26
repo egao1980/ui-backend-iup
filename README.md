@@ -49,6 +49,7 @@ Package `ui-backend-iup`.
 | `iup-control-class` `backend node` | Generic. The IUP class of the node's `:control`, a string; `NIL` for a node the backend does not show. Specialise it on a subclass to map a class to another IUP control. |
 | `iup-choose-files` `backend handle` | Generic. Called for a mounted file chooser when `native-dialogs` is true; `handle` is its `filedlg`. Returns the chosen paths, `NIL` when cancelled. The default method runs `IupPopup`. |
 | `iup-call-error`, `iup-call-error-function` | An IUP call failed; the reader gives the C function's name. Inside an op it reaches the program as the `cause` of `ui-protocol:ui-backend-error`. |
+| `iup-unmaskable-secret`, `iup-unmaskable-secret-class` | A secret node of a class IUP can only show in clear (see Secrets); the reader gives the node class. Also a `cause` of `ui-backend-error`. |
 
 Everything else is `ui-protocol`: `run-ui`, `make-ui-run`, `ui-act`, `ui-tree`, `ui-stop`, and the restarts of `ui-backend-error` (`continue`, `abort-run`) and of an unsupported node (`use-placeholder`, `skip-node`).
 
@@ -100,6 +101,14 @@ A window or dialog opens at the natural size of its content, or at the `:width` 
 Not shown: `drawing-view`, `chart`, and the canvas-only classes `file-input` and `live-region`. `backend-supports-p` is false for them and the protocol's unsupported-node handling applies (`use-placeholder` shows a label, `skip-node` leaves the node out).
 
 A table shows the rows the program gives it. Clicking a sortable column header sends the program's `:on-sort` message; IUP does not sort the rows itself.
+
+## Secrets
+
+A node marked `:a11y (:secret t)`:
+
+- `text-input`, `number-input`: the platform's password control (`PASSWORD=YES`, set before the element is mapped). The program gets what is typed. A field that becomes secret later, or stops being one, gets a new control in its place and keeps its text.
+- `textarea`, `select-input`, `date-input`: refused. IUP has no password mode for them, so the create fails with `iup-unmaskable-secret` inside `ui-backend-error`; after `continue` the node has no element. One that was on screen when it became secret is taken away.
+- `badge`, `code-block`, `alert`: the text is shown as `********`, whatever its length.
 
 ## Threads
 
