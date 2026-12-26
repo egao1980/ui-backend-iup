@@ -209,22 +209,52 @@ as ENCODER gives it. :SKIP from the encoder writes nothing; NIL unsets.")
 (defparameter *native-defaults* '((:enabled . t) (:visible . t))
   "Props a new element already agrees with: BACKEND-CREATE does not write them.")
 
-;;; Secrets (#14): a node marked :A11Y (:SECRET T). A one-line text control has
-;;; PASSWORD, which IUP reads when it maps the element. A multi-line text, a list
-;;; and a datepick have nothing like it: those nodes are refused (WRITE-SECRET).
-;;; The :TEXT of a badge, a code block or an alert, which nobody types into, is
-;;; written as marks.
+;;; Secrets (#14, #16): a node is secret when it, or a node above it, is marked
+;;; :A11Y (:SECRET T); the run says so (UI:UI-NODE-SECRECY). A one-line text control
+;;; has PASSWORD, which IUP reads when it maps the element. A multi-line text, a list
+;;; and a datepick have nothing like it: those nodes are refused. Every other text
+;;; is written as marks (MASKED).
 
 (defparameter *password-kinds* '(:text-input :number-input))
 
 (defparameter *unmaskable-kinds* '(:textarea :select-input :date-input))
 
 (defparameter *marks* "********"
-  "What stands for the :TEXT of a secret node, whatever its length.")
+  "What stands for a text of a secret node, whatever its length.")
 
-(defun secret-p (mount)
-  (let ((a11y (mount-prop mount :a11y)))
-    (and (listp a11y) (getf a11y :secret) t)))
+(defun asked-secret-p (backend mount)
+  (and (ui:ui-node-secrecy (backend-run backend) (mount-handle mount)) t))
+
+(defun masked (mount prop value)
+  "VALUE, of PROP of the secret node at MOUNT, as it may be shown: the very VALUE when
+it tells no text. A field is left as it is: its control hides what it holds, and a
+person needs its caption."
+  (flet ((marks (list) (mapcar (constantly *marks*) list)))
+    (cond ((or (null value) (member prop '(:a11y :active))
+               (member (mount-kind mount) *password-kinds*)
+               (eq (mount-kind mount) :checkbox))
+           value)
+          ((eq prop :directory) nil)
+          ((or (stringp value) (member prop '(:text :string :label :title))) *marks*)
+          ((not (listp value)) value)
+          (t (case prop
+               (:tabs (loop for tab in value collect (cons (tab-name tab) *marks*)))
+               (:pairs (loop repeat (length value) collect (cons *marks* *marks*)))
+               (:buttons (marks value))
+               (:columns (loop for column in value collect (list* :header *marks* column)))
+               (:rows (loop for (key . cells) in value collect (cons key (marks cells))))
+               (:filters nil)
+               (t value))))))
+
+(defun shown-prop (mount prop)
+  "PROP of the node at MOUNT as it may be shown."
+  (let ((value (mount-prop mount prop)))
+    (if (mount-secret mount) (masked mount prop value) value)))
+
+(defun write-shown (backend mount prop value)
+  "Write PROP = VALUE to the elements of MOUNT: marks for a text of a secret node."
+  (write-prop backend mount (mount-kind mount) prop
+              (if (mount-secret mount) (masked mount prop value) value)))
 
 (defgeneric write-prop (backend mount kind prop value)
   (:documentation "Write PROP = VALUE of the node at MOUNT to its elements.
@@ -238,9 +268,7 @@ method has no native side."))
     (when row
       (destructuring-bind (part attribute encoder) (cddr row)
         (let ((element (mount-part mount part))
-              (text (funcall encoder (if (and (eq prop :text) (secret-p mount))
-                                         *marks*
-                                         value))))
+              (text (funcall encoder value)))
           (when (and element (not (eq text :skip)))
             (set-attribute element attribute text)))))))
 
@@ -254,7 +282,7 @@ now: a mapped control does not change it. What the control holds stays."
          (new (create-element (iup-control-class backend (mount-node mount)))))
     (loop for (name . value) in (shape-static shape)
           do (set-attribute new name value))
-    (set-attribute new "PASSWORD" (yes-no (secret-p mount)))
+    (set-attribute new "PASSWORD" (yes-no (mount-secret mount)))
     (register-callbacks backend mount new (shape-role shape))
     (insert-child parent old new)
     (map-under parent new)
@@ -268,29 +296,42 @@ now: a mapped control does not change it. What the control holds stays."
     (setf (backend-dirty backend) t)))
 
 (defun write-secret (backend mount)
-  "Make the control of MOUNT hide its text, or show it, as the node says."
-  (let ((kind (mount-kind mount))
-        (secret (secret-p mount))
-        (control (mount-part mount :control)))
-    (cond ((member kind *password-kinds*)
-           (unless (eq secret (equal "YES" (attribute control "PASSWORD")))
-             (if (mapped-p control)
-                 (replace-text backend mount)
-                 (set-attribute control "PASSWORD" (yes-no secret)))))
-          ((and secret (member kind *unmaskable-kinds*))
-           ;; one that was shown until now goes: its text is on the screen
-           (when (find-mount backend (mount-handle mount))
-             (destroy-mount backend mount))
-           (error 'iup-unmaskable-secret :class (class-name (class-of (mount-node mount)))))
-          ((assoc :text (mount-props mount))
-           (write-prop backend mount kind :text (mount-prop mount :text))))))
+  "MOUNT became secret, or stopped being it: write its texts again."
+  (if (member (mount-kind mount) *password-kinds*)
+      (let ((control (mount-part mount :control)))
+        (if (mapped-p control)
+            (replace-text backend mount)
+            (set-attribute control "PASSWORD" (yes-no (mount-secret mount)))))
+      (loop for (prop . value) in (mount-props mount)
+            unless (eq value (masked mount prop value))
+              do (write-shown backend mount prop value))))
+
+(defun ask-secrecy (backend mount)
+  "Ask the run whether MOUNT and each node below it is secret, itself or through a
+node above it, and show those whose answer changed accordingly. A field IUP cannot
+hide goes: its text is on the screen; the first one's class is signalled after all."
+  (let ((refused nil))
+    (labels ((ask (mount)
+               (mapc #'ask (child-mounts backend mount))
+               (let ((secret (asked-secret-p backend mount)))
+                 (unless (eq secret (mount-secret mount))
+                   (setf (mount-secret mount) secret)
+                   (with-echo-mark (mount)
+                     (cond ((not (member (mount-kind mount) *unmaskable-kinds*))
+                            (write-secret backend mount))
+                           (secret
+                            (destroy-mount backend mount)
+                            (setf refused (mount-node mount)))))))))
+      (ask mount))
+    (when refused
+      (error 'iup-unmaskable-secret :class (class-name (class-of refused))))))
 
 (defun write-props (backend mount props)
   "Write PROPS to the new elements of MOUNT, but for what they agree with already."
   (loop for (prop . value) in props
         for default = (assoc prop *native-defaults*)
         unless (and default (eql value (cdr default)))
-          do (write-prop backend mount (mount-kind mount) prop value)))
+          do (write-shown backend mount prop value)))
 
 ;;; every node
 
@@ -316,11 +357,10 @@ now: a mapped control does not change it. What the control holds stays."
 
 (defmethod write-prop (backend mount kind (prop (eql :a11y)) value)
   ;; the accessible label reaches TIP only; a tray's TIP is its tooltip
-  (declare (ignore kind))
+  (declare (ignore backend kind))
   (let ((label (and (shape-hideable (mount-shape mount)) (listp value) (getf value :label))))
     (when label
-      (set-attribute (mount-part mount :control) "TIP" (text-of label))))
-  (write-secret backend mount))
+      (set-attribute (mount-part mount :control) "TIP" (text-of label)))))
 
 ;;; window
 
@@ -471,7 +511,7 @@ of the children move into it, so they keep their state."
 
 (defun write-table-rows (mount)
   (let ((table (mount-part mount :control))
-        (rows (mount-prop mount :rows)))
+        (rows (shown-prop mount :rows)))
     (set-attribute table "NUMLIN" (princ-to-string (length rows)))
     (loop for row in rows
           for line from 1
@@ -481,7 +521,7 @@ of the children move into it, so they keep their state."
 
 (defun write-table-sort (mount)
   (let ((table (mount-part mount :control))
-        (sort (mount-prop mount :sort)))
+        (sort (shown-prop mount :sort)))
     (loop for column in (mount-prop mount :columns)
           for position from 1
           for name = (getf column :name)
@@ -538,9 +578,9 @@ of the children move into it, so they keep their state."
 ;;; menu-item: label, a tab, then the shortcut
 
 (defun write-menu-item-title (mount)
-  (let ((shortcut (mount-prop mount :shortcut)))
+  (let ((shortcut (shown-prop mount :shortcut)))
     (set-attribute (mount-part mount :control) "TITLE"
-                   (format nil "~A~@[~C~A~]" (title-text (mount-prop mount :label))
+                   (format nil "~A~@[~C~A~]" (title-text (shown-prop mount :label))
                            (and shortcut #\Tab) shortcut))))
 
 (defmethod write-prop (backend mount (kind (eql :menu-item)) (prop (eql :label)) value)
