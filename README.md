@@ -106,7 +106,7 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 | `scroll` | `scrollbox` | `:container` a box in it; asks for the room of its content, up to 200 pixels the way it scrolls, and takes what its parent has |
 | `split` | `split` | two panes; `:position` 1 to 99; a new `:direction` makes a new split and moves the panes' children |
 | `slider` | `val` | the value is the nearest `:step` from `:min`; the same type as they are |
-| `switch` | `toggle` | with the look of a switch on GTK and Cocoa; a checkbox on Windows (see Limits) |
+| `switch` | `toggle` | with the look of a switch (on Windows since 0.7.3, a checkbox before) |
 | `radio-group` | `radio` | `:container` a `vbox` of `toggle`s, the first one hidden: it is on when the program has no value |
 | `listbox` | `list`, `MULTIPLE` by `:selection-mode` | an `option` is a line of it, 3 to 10 lines high |
 | `combobox` | `list`, `DROPDOWN`, `EDITBOX` | an `option` is a line of it |
@@ -146,7 +146,6 @@ A click opens an `http`, `https` or `mailto` address through the generic `iup-op
 ### Limits
 
 - On Windows a `progress` of unknown length moves only in a process with a manifest for the common controls 6. In a plain SBCL its bar is empty.
-- On Windows the `VALUE` of an IUP toggle with the look of a switch always reads off ([cl-stack-iup#14](https://github.com/egao1980/cl-stack-iup/issues/14)); so a `switch` is a checkbox there.
 - A tooltip is on the whole control, not on a row of a list.
 - Drawn widgets, and charts, wait for [#13](https://github.com/egao1980/ui-backend-iup/issues/13).
 

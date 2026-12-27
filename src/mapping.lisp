@@ -7,12 +7,6 @@
 
 ;;; ---- Shapes ----
 
-(defparameter *switch-attributes*
-  #+(or win32 windows) '()
-  #-(or win32 windows) '(("SWITCH" . "YES"))
-  "What makes a toggle look like a switch. On Windows it is a checkbox: the VALUE of an IUP
-switch reads OFF there whatever it shows (cl-stack-iup#14).")
-
 (defstruct (shape (:constructor make-shape
                                 (kind classes control
                                       &key container container-static static role labelled hideable present row)))
@@ -121,7 +115,7 @@ switch reads OFF there whatever it shows (cl-stack-iup#14).")
    (make-shape :slider '(ui:slider canvas:slider) "val"
                :static '(("EXPAND" . "HORIZONTAL")) :role :slider :labelled t :hideable t)
    (make-shape :switch '(ui:switch canvas:switch) "toggle"
-               :static *switch-attributes* :role :switch :labelled t :hideable t)
+               :static '(("SWITCH" . "YES")) :role :switch :labelled t :hideable t)
    (make-shape :radio-group '(ui:radio-group canvas:radio-group) "radio"
                :container "vbox" :container-static '(("MARGIN" . "0x0") ("GAP" . "2"))
                :labelled t :hideable t)
