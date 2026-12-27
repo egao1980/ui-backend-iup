@@ -84,6 +84,10 @@ IUP a failed test left open, so the next test starts clean."
           :documentation "> 0 while an op or BACKEND-COMMIT is running.")
    (chooser-calls :initform nil :accessor probe-chooser-calls
                   :documentation "(:depth n :class iup-class) per IUP-CHOOSE-FILES call.")
+   (opened :initform nil :accessor probe-opened
+           :documentation "The addresses a link was to open, oldest first.")
+   (popups :initform nil :accessor probe-popups
+           :documentation "The menus that were to pop up, oldest first.")
    (chooser-answer :initarg :chooser-answer :initform nil :reader probe-chooser-answer)
    (fail-classes :initarg :fail-classes :initform nil :reader probe-fail-classes
                  :documentation "Node class names whose IUP class does not exist."))
@@ -111,6 +115,13 @@ dialog itself and can make IupCreate fail for some node classes."))
   (push (list :depth (probe-op-depth b) :class (iup:iup-get-class-name handle))
         (probe-chooser-calls b))
   (probe-chooser-answer b))
+
+(defmethod backend:iup-open-url ((b probe-backend) url)
+  (setf (probe-opened b) (append (probe-opened b) (list url))))
+
+(defmethod backend:iup-popup-menu ((b probe-backend) menu x y)
+  (declare (ignore x y))
+  (setf (probe-popups b) (append (probe-popups b) (list menu))))
 
 (defmethod backend:iup-control-class ((b probe-backend) node)
   (if (member (class-name (class-of node)) (probe-fail-classes b))
@@ -217,10 +228,23 @@ or when the run ended."
   "The tree of RUN as text, without the carets: a field nobody touched has its caret at the
 start on IUP, and the headless twin tells none."
   (let ((text (ui:ui-tree-text (ui:ui-tree :run run))))
-    (loop for start = (search " (caret " text)
-          while start
-          do (setf text (concatenate 'string (subseq text 0 start)
-                                     (subseq text (1+ (position #\) text :start start))))))
+    (flet ((cut (before after)
+             ;; BEFORE, digits and AFTER leave the text
+             (loop with from = 0
+                   for start = (search before text :start2 from)
+                   while start
+                   do (let* ((digits (+ start (length before)))
+                             (end (or (position-if-not #'digit-char-p text :start digits)
+                                      (length text)))
+                             (next (min (length text) (+ end (length after)))))
+                        (if (string= after (subseq text end next))
+                            (setf text (concatenate 'string (subseq text 0 start)
+                                                    (and (string= after ", ") "(")
+                                                    (subseq text next)))
+                            (setf from digits))))))
+      (cut " (caret " ")")
+      (cut "(caret " ", ")
+      (cut ", caret " ""))
     text))
 
 (defun call-in-thread (thunk)

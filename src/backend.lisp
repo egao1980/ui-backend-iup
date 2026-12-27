@@ -58,6 +58,12 @@ there pump messages (IupShow), and a posted one must wait for the op to return."
             :documentation "Elements to destroy outside their own callback.")
    (fresh :initform '() :accessor backend-fresh
           :documentation "Mounts of this batch with a prop the view owns.")
+   (stale :initform '() :accessor backend-stale
+          :documentation "Mounts of collections whose lines have to be written again.")
+   (popups :initform '() :accessor backend-popups
+           :documentation "(menu-mount x y) of each context menu that was asked for.")
+   (dragged :initform nil :accessor backend-dragged
+            :documentation "The mount a person drags, while it lasts.")
    (dirty :initform nil :accessor backend-dirty
           :documentation "True when an op changed what a mapped dialog lays out.")
    (arrangements :initform '() :accessor backend-arrangements
@@ -192,6 +198,10 @@ timer, or a keyword) as ROLE."
   (list :multiple-windows t
         :tray t
         :text-selection t
+        :tooltip t
+        :context-menu t
+        :popover t
+        :drag-and-drop t
         :native-file-dialog (and (iup-backend-native-dialogs-p backend) t)))
 
 (defmethod ui:backend-ui-thread-p ((backend iup-backend))

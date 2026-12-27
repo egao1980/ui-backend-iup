@@ -21,24 +21,30 @@ same name is shown the same way)."
 (defun prop (props key)
   (cdr (assoc key props)))
 
-(defparameter +own-elements+ '(ui:menu-bar ui:dialog ui:alert ui:file-chooser)
+(defparameter +own-elements+ '(ui:menu-bar ui:dialog ui:alert ui:file-chooser ui:popover)
   "Children that are not in the parent's container.")
 
 (defparameter +containers+
   '(ui:window ui:stack ui:grid ui:card ui:fieldset ui:details ui:tabs ui:form ui:menu-bar
-    ui:menu ui:dialog))
+    ui:menu ui:dialog ui:popover ui:toolbar ui:status-bar ui:scroll))
 
 (defparameter +inputs+
   '(ui:button ui:submit-button ui:text-input ui:textarea ui:number-input ui:date-input
-    ui:checkbox ui:select-input))
+    ui:checkbox ui:select-input ui:slider ui:switch ui:listbox ui:tree ui:combobox))
 
 (defparameter +in-flow+
   '(ui:stack ui:grid ui:card ui:fieldset ui:details ui:tabs ui:form ui:text ui:badge
     ui:code-block ui:kv-list ui:table ui:button ui:submit-button ui:text-input ui:textarea
-    ui:number-input ui:date-input ui:checkbox ui:select-input))
+    ui:number-input ui:date-input ui:checkbox ui:select-input ui:heading ui:separator
+    ui:progress ui:image ui:icon ui:link ui:item-list ui:toolbar ui:status-bar ui:scroll
+    ui:split ui:slider ui:switch ui:radio-group ui:listbox ui:tree ui:combobox))
 
-(defun in-flow (children)
-  (remove-if (lambda (child) (member (ui-class (first child)) +own-elements+)) children))
+(defun in-flow (children &optional class)
+  (remove-if (lambda (child)
+               (or (member (ui-class (first child)) +own-elements+)
+                   ;; a menu of a window is a context menu
+                   (and (eq class 'ui:window) (eq 'ui:menu (ui-class (first child))))))
+             children))
 
 (defun expected-control-class (class props parent-class)
   (case class
@@ -58,8 +64,22 @@ same name is shown the same way)."
     (ui:date-input "datepick")
     (ui:checkbox "toggle")
     (ui:select-input "list")
+    ((ui:heading ui:separator ui:image ui:icon) "label")
+    (ui:progress "progressbar")
+    (ui:link "link")
+    (ui:item-list "vbox")
+    (ui:toolbar (if (eq (prop props :orientation) :vertical) "vbox" "hbox"))
+    (ui:status-bar "hbox")
+    (ui:scroll "scrollbox")
+    (ui:split "split")
+    (ui:slider "val")
+    (ui:switch "toggle")
+    (ui:radio-group "radio")
+    ((ui:listbox ui:combobox) "list")
+    (ui:tree "tree")
+    (ui:popover "dialog")
     (ui:menu-bar "menu")
-    (ui:menu (if (eq parent-class 'ui:tray) "menu" "submenu"))
+    (ui:menu (if (member parent-class '(ui:tray ui:window)) "menu" "submenu"))
     (ui:menu-item "menuitem")
     (ui:menu-separator "menuseparator")
     ((ui:dialog ui:alert) "dialog")
@@ -98,6 +118,14 @@ same name is shown the same way)."
                    (position (prop props :active) tabs :key #'car :test #'equal)
                    (n "VALUEPOS"))))
         (ui:code-block (value (prop props :text)))
+        (ui:heading (title (prop props :text)))
+        (ui:link (title (prop props :label)))
+        (ui:image (title (prop props :alt)))
+        (ui:slider (expect path "VALUE" (float (or (prop props :value) (prop props :min) 0) 1d0)
+                           (iup:iup-get-double control "VALUE")))
+        (ui:switch (value (if (prop props :checked) "ON" "OFF")))
+        (ui:progress (expect path "MARQUEE" (null (prop props :value))
+                             (equal "YES" (a "MARQUEE"))))
         (ui:kv-list
          (expect path "NUMDIV" 2 (n "NUMDIV"))
          (expect path :labels
@@ -125,7 +153,7 @@ same name is shown the same way)."
            (expect path "VALUE" (ymd (prop props :value)) (ymd (a "VALUE")))))
         (ui:checkbox
          (title (prop props :label))
-         (expect path "VALUE" (if (prop props :checked) "ON" "OFF") (a "VALUE")))
+         (expect path "VALUE" (case (prop props :checked) ((nil) "OFF") (:mixed "NOTDEF") (t "ON")) (a "VALUE")))
         (ui:select-input
          (let ((options (prop props :options)))
            (expect path "COUNT" (length options) (n "COUNT"))
@@ -139,7 +167,7 @@ same name is shown the same way)."
                      (if at (1+ at) 0))
                    (n "VALUE"))))
         (ui:menu
-         (unless (eq parent-class 'ui:tray)
+         (unless (member parent-class '(ui:tray ui:window))
            (title (prop props :label))))
         (ui:menu-item
          (title (if (prop props :shortcut)
@@ -167,7 +195,7 @@ same name is shown the same way)."
 (defun probe-children (run class children path)
   (when (member class +containers+)
     (let ((container (native run path :container))
-          (flow (in-flow children)))
+          (flow (in-flow children class)))
       (if (null container)
           (expect path :container t nil)
           (let ((count (iup:iup-get-child-count container)))
@@ -186,7 +214,10 @@ same name is shown the same way)."
     (declare (ignore key))
     (let ((class (ui-class class))
           (control (native run path)))
-      (cond ((null control)
+      (cond ((member class '(ui:option ui:tree-item))
+             ;; a line of the collection above it
+             (expect path :element nil (and control t)))
+            ((null control)
              (expect path :mounted t nil))
             (t
              (expect path :class (expected-control-class class props parent-class)
@@ -232,6 +263,46 @@ counter's script clicks a disabled button) is skipped, on both backends."
              (headless:ui-step run)))
     (:advance (headless:ui-advance run (second step)))))
 
+(defun drag (run from x y to &optional (to-x 2) (to-y 2))
+  "What IUP reports when a person drags from X, Y of FROM to TO-X, TO-Y of TO -> true when it
+may begin."
+  (let ((source (native run from))
+        (target (native run to)))
+    (when (= iup:+iup-default+ (fire-ii source "DRAGBEGIN_CB" x y))
+      (cffi:with-foreign-string (type (attr run from "DRAGTYPES"))
+        (let ((size (cffi:foreign-funcall-pointer (callback source "DRAGDATASIZE_CB") ()
+                                                  :pointer source :pointer type :int)))
+          (cffi:with-foreign-object (data :uint8 size)
+            (cffi:foreign-funcall-pointer (callback source "DRAGDATA_CB") ()
+                                          :pointer source :pointer type :pointer data :int size :int)
+            (cffi:foreign-funcall-pointer (callback target "DROPDATA_CB") ()
+                                          :pointer target :pointer type :pointer data :int size
+                                          :int to-x :int to-y :int))))
+      (fire-i source "DRAGEND_CB" 0)
+      (pump run)
+      t)))
+
+(defun row-y (run path id)
+  "A y in the tree at PATH where the node ID is, or NIL. GTK lays its rows out a moment later."
+  (loop repeat 10
+        do (loop for y from 1 below 400 by 3
+                 when (= id (iup:iup-convert-xy-to-pos (native run path) 40 y))
+                   do (return-from row-y y))
+           (pump run 0.1)))
+
+(defun nodes-of (run path)
+  "(depth kind title) of each node of a tree."
+  (loop for i from 0 below (int-attr run path "COUNT")
+        collect (flet ((a (name) (attr run path (format nil "~A~D" name i))))
+                  (list (parse-integer (a "DEPTH")) (a "KIND") (a "TITLE")))))
+
+(defun drop-on-archive (run)
+  "The drag of the gallery's :selection: the first file to the folder Archive."
+  (let ((tree '("main" "folders")))
+    (drag run '("main" "files") 4 4 tree 40
+          (row-y run tree (position "Archive" (nodes-of run tree)
+                                    :key #'third :test #'equal)))))
+
 (defun iup-step (run step expected-text changes-p)
   "STEP on the IUP run. EXPECTED-TEXT: UI-TREE-TEXT of the headless twin after
 the step; CHANGES-P: whether the step changed it."
@@ -245,7 +316,9 @@ the step; CHANGES-P: whether the step changed it."
              (ecase event
                (:resize (fire-ii window "RESIZE_CB" (first payload) (second payload)))
                (:focus (fire-i window "FOCUS_CB" (if (first payload) 1 0)))
-               (:drop (fire-drop window (first payload))))))
+               (:drop (if window
+                          (fire-drop window (first payload))
+                          (drop-on-archive run))))))
        (ui:ui-run-step run)))
     (:advance
      ;; real time: until the timers brought the tree where the virtual clock
@@ -285,7 +358,9 @@ first commit that differed."
         (equal-steps 0)
         (first-mismatches nil))
     (with-headless-run (twin (gallery:gallery-program name))
-      (with-iup-run (run (gallery:gallery-program name))
+      (with-iup-run (run (gallery:gallery-program name)
+                         ;; GTK knows the row at a point of a shown list only
+                         :backend (make-backend :show (and (eq name :selection) :inactive)))
         (flet ((compare (label)
                  (let ((mismatches (native-mismatches run twin)))
                    (if (null mismatches)

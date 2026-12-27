@@ -203,7 +203,8 @@ commits and steps are never re-entered."
          (setf (backend-repost backend) t))
         ((plusp (backend-waiting backend))
          (run-posts backend)
-         (answer-choosers backend))
+         (answer-choosers backend)
+         (answer-popups backend))
         ((backend-draining backend)
          (setf (backend-repost backend) t))
         (t
@@ -216,7 +217,8 @@ commits and steps are never re-entered."
                 (answer-choosers backend))
            (setf (backend-draining backend) nil)
            (when (shiftf (backend-repost backend) nil)
-             (post-message backend))))))
+             (post-message backend))
+           (answer-popups backend)))))
 
 (defun on-post-message (backend subject element)
   (declare (ignore subject element))

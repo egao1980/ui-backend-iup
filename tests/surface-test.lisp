@@ -9,10 +9,16 @@
     ui:badge ui:code-block ui:kv-list ui:table ui:button ui:submit-button ui:text-input
     ui:textarea ui:number-input ui:date-input ui:checkbox ui:select-input ui:menu-bar
     ui:menu ui:menu-item ui:menu-separator ui:dialog ui:alert ui:file-chooser ui:tray
+    ui:heading ui:separator ui:progress ui:image ui:icon ui:link ui:item-list ui:toolbar
+    ui:status-bar ui:scroll ui:split ui:slider ui:switch ui:radio-group ui:popover
+    ui:listbox ui:option ui:tree ui:tree-item ui:combobox
     canvas:stack canvas:grid canvas:card canvas:fieldset canvas:details canvas:tabs
     canvas:form canvas:badge canvas:code-block canvas:kv-list canvas:table
     canvas:submit-button canvas:text-input canvas:textarea canvas:number-input
-    canvas:date-input canvas:checkbox canvas:select-input)
+    canvas:date-input canvas:checkbox canvas:select-input
+    canvas:heading canvas:separator canvas:progress canvas:image canvas:icon canvas:link
+    canvas:item-list canvas:toolbar canvas:status-bar canvas:scroll canvas:split
+    canvas:slider canvas:switch canvas:radio-group)
   "Every class the mapping table names, and the canvas class of the same name.")
 
 (defparameter +refused-classes+
@@ -47,6 +53,8 @@
     (ok (eq t (getf quiet :tray)))
     (ok (null (getf quiet :native-file-dialog)))
     (ok (eq t (getf native :native-file-dialog)))
+    (dolist (present '(:tooltip :context-menu :popover :drag-and-drop))
+      (ok (eq t (getf quiet present)) (format nil "~S" present)))
     (dolist (absent '(:native-alert :raw-html :capture))
       (ok (null (getf native absent)) (format nil "no ~S" absent)))))
 

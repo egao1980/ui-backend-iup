@@ -20,6 +20,8 @@
    ;; extension points
    #:iup-control-class
    #:iup-choose-files
+   #:iup-open-url
+   #:iup-popup-menu
    ;; a failed IUP call
    #:iup-call-error
    #:iup-call-error-function

@@ -109,24 +109,18 @@ one IUP measured, or the platform's own monospace."
   (let ((opened (cl-stack-iup:open-iup))
         (size (iup:iup-get-global "DEFAULTFONTSIZE")))
     (unwind-protect
-         (if (and (/= percent 100) (equal "GTK" (iup:iup-get-global "DRIVER")))
-             ;; iupdrvTextAddBorders counts the lines of a text in the font of the GTK theme,
-             ;; which a display scale enlarges and DEFAULTFONTSIZE does not
-             (skip "on GTK only the theme makes the lines higher")
-             (progn
-               (iup:iup-set-str-global "DEFAULTFONTSIZE"
-                                       (princ-to-string
-                                        (round (* percent (parse-integer size)) 100)))
-               (with-iup-run (run (fields-run))
-                 (let ((line (second (size-of run (in-card "code") :control "CHARSIZE")))
-                       (four (height-of run "code")))
-                   (ok (<= (* 4 line) four) "four lines fit")
-                   (send-step run (list :code (lines 9)))
-                   (ok (= (* 5 line) (- (height-of run "code") four))
-                       "five more need five lines more")
-                   (ok (= (first (size-of run '("w" "card") :container "CLIENTSIZE"))
-                          (first (size-of run (in-card "code"))))
-                       "it is as wide as its container")))))
+         (progn
+           (iup:iup-set-str-global "DEFAULTFONTSIZE"
+                                   (princ-to-string (round (* percent (parse-integer size)) 100)))
+           (with-iup-run (run (fields-run))
+             (let ((line (second (size-of run (in-card "code") :control "CHARSIZE")))
+                   (four (height-of run "code")))
+               (ok (<= (* 4 line) four) "four lines fit")
+               (send-step run (list :code (lines 9)))
+               (ok (= (* 5 line) (- (height-of run "code") four)) "five more need five lines more")
+               (ok (= (first (size-of run '("w" "card") :container "CLIENTSIZE"))
+                      (first (size-of run (in-card "code"))))
+                   "it is as wide as its container"))))
       (iup:iup-set-str-global "DEFAULTFONTSIZE" size)
       (when opened (cl-stack-iup:close-iup)))))
 

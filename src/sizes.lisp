@@ -169,6 +169,7 @@ callback. IUP lays its own containers out again; one of ui-backend-iup/layout ha
   "The dialog of MOUNT is mapped and not shown yet: no larger than the work area, but for a
 size the program gave. OWNER: the dialog it belongs to, or NIL."
   (measure-content backend mount)
+  (size-scrolls backend mount)
   (iup:iup-refresh (mount-part mount :control))
   (note-content-size mount)
   (enlarge-dialog mount
@@ -182,6 +183,7 @@ than it has, up to the work area. It never gets smaller, and a size the user or 
 chose stays while the content's natural size does not grow."
   (let ((dialog (mount-part mount :control)))
     (measure-content backend mount)
+    (size-scrolls backend mount)
     (iup:iup-refresh dialog)
     ;; a maximized or minimized one keeps its state; it is looked at again afterwards
     (unless (or (yes-p (attribute dialog "MAXIMIZED")) (yes-p (attribute dialog "MINIMIZED")))

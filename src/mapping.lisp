@@ -7,9 +7,15 @@
 
 ;;; ---- Shapes ----
 
+(defparameter *switch-attributes*
+  #+(or win32 windows) '()
+  #-(or win32 windows) '(("SWITCH" . "YES"))
+  "What makes a toggle look like a switch. On Windows it is a checkbox: the VALUE of an IUP
+switch reads OFF there whatever it shows (cl-stack-iup#14).")
+
 (defstruct (shape (:constructor make-shape
-                      (kind classes control
-                       &key container container-static static role labelled hideable present)))
+                                (kind classes control
+                                      &key container container-static static role labelled hideable present row)))
   "One row of the mapping table."
   kind              ; the keyword the generic functions below dispatch on
   classes           ; the node classes shown this way
@@ -20,10 +26,14 @@
   role              ; the row set of *CALLBACKS* its control registers
   labelled          ; true: a LABEL prop wraps the control in a vbox with a label
   hideable          ; true: an in-flow widget; VISIBLE NIL hides it and frees its room
-  present)          ; how BACKEND-COMMIT brings it up: :DIALOG, :TRAY, :CHOOSER or NIL
+  present           ; what BACKEND-COMMIT does to bring it up: :DIALOG, :POPOVER, :TRAY, :CHOOSER
+  row)              ; true: a line of the collection above it, with no element of its own
 
 (defun stack-control-class (node)
   (if (eq :horizontal (cdr (assoc :direction (ui:node-props node)))) "hbox" "vbox"))
+
+(defun toolbar-control-class (node)
+  (if (eq :vertical (cdr (assoc :orientation (ui:node-props node)))) "vbox" "hbox"))
 
 (defparameter *box-attributes* '(("MARGIN" . "8x8") ("GAP" . "6"))
   "The box of a window or a dialog.")
@@ -32,6 +42,10 @@
   (list
    (make-shape :dialog '(ui:dialog) "dialog" :container "vbox"
                :container-static *box-attributes* :role :dialog :present :dialog)
+   (make-shape :popover '(ui:popover) "dialog" :container "vbox"
+               :container-static *box-attributes*
+               :static '(("MENUBOX" . "NO") ("MINBOX" . "NO") ("MAXBOX" . "NO") ("RESIZE" . "NO"))
+               :role :popover :present :popover)
    (make-shape :alert '(ui:alert) "dialog" :role :alert :present :dialog)
    (make-shape :file-chooser '(ui:file-chooser) "filedlg"
                :static '(("MULTIVALUEPATH" . "YES")) :present :chooser)
@@ -42,6 +56,16 @@
    (make-shape :menu-item '(ui:menu-item) "menuitem" :role :menu-item)
    (make-shape :menu-separator '(ui:menu-separator) "menuseparator")
    (make-shape :menu '(ui:menu) "submenu" :container "menu")
+   (make-shape :listbox '(ui:listbox) "list" :static '(("EXPAND" . "HORIZONTAL"))
+               :role :listbox :labelled t :hideable t)
+   (make-shape :tree '(ui:tree) "tree"
+               :static '(("EXPAND" . "HORIZONTAL") ("ADDROOT" . "NO") ("ADDEXPANDED" . "NO"))
+               :role :tree :labelled t :hideable t)
+   (make-shape :combobox '(ui:combobox) "list"
+               :static '(("DROPDOWN" . "YES") ("EDITBOX" . "YES") ("EXPAND" . "HORIZONTAL"))
+               :role :combobox :labelled t :hideable t)
+   (make-shape :tree-item '(ui:tree-item) nil :row t)
+   (make-shape :option '(ui:option) nil :row t)
    (make-shape :stack '(ui:stack canvas:stack) 'stack-control-class
                :container :control :hideable t)
    (make-shape :grid '(ui:grid canvas:grid) "gridbox" :container :control :hideable t)
@@ -51,6 +75,24 @@
                :role :expander :hideable t)
    (make-shape :tabs '(ui:tabs canvas:tabs) "tabs" :role :tabs :hideable t)
    (make-shape :form '(ui:form canvas:form) "vbox" :container :control :hideable t)
+   (make-shape :heading '(ui:heading canvas:heading) "label"
+               :static '(("FONTSTYLE" . "Bold")) :hideable t)
+   (make-shape :separator '(ui:separator canvas:separator) "label" :hideable t)
+   (make-shape :progress '(ui:progress canvas:progress) "progressbar"
+               :static '(("EXPAND" . "HORIZONTAL")) :labelled t :hideable t)
+   (make-shape :image '(ui:image canvas:image) "label" :hideable t)
+   (make-shape :icon '(ui:icon canvas:icon) "label" :hideable t)
+   (make-shape :link '(ui:link canvas:link) "link" :role :link :hideable t)
+   (make-shape :item-list '(ui:item-list canvas:item-list) "vbox"
+               :static '(("MARGIN" . "0x0") ("GAP" . "2")) :container :control :hideable t)
+   (make-shape :toolbar '(ui:toolbar canvas:toolbar) 'toolbar-control-class
+               :static '(("MARGIN" . "0x0") ("GAP" . "4")) :container :control :hideable t)
+   (make-shape :status-bar '(ui:status-bar canvas:status-bar) "hbox"
+               :static '(("MARGIN" . "0x0") ("GAP" . "8")) :container :control :hideable t)
+   (make-shape :scroll '(ui:scroll canvas:scroll) "scrollbox"
+               :static '(("EXPAND" . "YES")) :hideable t)
+   (make-shape :split '(ui:split canvas:split) "split"
+               :static '(("MINMAX" . "10:990")) :role :split :hideable t)
    (make-shape :text '(ui:text) "label" :hideable t)
    (make-shape :badge '(ui:badge canvas:badge) "label" :hideable t)
    (make-shape :code-block '(ui:code-block canvas:code-block) "text"
@@ -76,6 +118,13 @@
                :role :line-text :labelled t :hideable t)
    (make-shape :date-input '(ui:date-input canvas:date-input) "datepick"
                :role :datepick :labelled t :hideable t)
+   (make-shape :slider '(ui:slider canvas:slider) "val"
+               :static '(("EXPAND" . "HORIZONTAL")) :role :slider :labelled t :hideable t)
+   (make-shape :switch '(ui:switch canvas:switch) "toggle"
+               :static *switch-attributes* :role :switch :labelled t :hideable t)
+   (make-shape :radio-group '(ui:radio-group canvas:radio-group) "radio"
+               :container "vbox" :container-static '(("MARGIN" . "0x0") ("GAP" . "2"))
+               :labelled t :hideable t)
    (make-shape :checkbox '(ui:checkbox canvas:checkbox) "toggle" :role :toggle :hideable t)
    (make-shape :select-input '(ui:select-input canvas:select-input) "list"
                :static '(("DROPDOWN" . "YES")) :role :list :labelled t :hideable t))
@@ -120,6 +169,10 @@ platform, when none of *CODE-FONTS* is installed."
   (when (eq (shape-kind shape) :code-block)
     (set-attribute control "FONTFACE" (code-font backend))))
 
+(defun dialog-shape-p (shape)
+  "True for what is shown in a dialog of its own, with a scrollbox in it."
+  (member (shape-present shape) '(:dialog :popover)))
+
 (defun mount-kind (mount)
   (shape-kind (mount-shape mount)))
 
@@ -157,7 +210,7 @@ set the parts of MOUNT."))
     (cond ((eq container :control)
            (setf (mount-part mount :container) control))
           (container
-           (let ((box (append-child (if (eq (shape-present shape) :dialog)
+           (let ((box (append-child (if (dialog-shape-p shape)
                                         (add-viewport mount)
                                         control)
                                     (create-element container))))
@@ -185,24 +238,42 @@ set the parts of MOUNT."))
     (setf (mount-part mount :label) label
           (mount-part mount :container) buttons)))
 
-(defun wrap-label (mount text)
-  "Make MOUNT a labelled input: a vbox (:outer) of a label (:label) and the
-control, in the control's place."
-  (let* ((control (mount-part mount :control))
-         (box (create-element "vbox"))
-         (label (append-child box (create-element "label")))
-         (parent (iup:iup-get-parent control)))
-    (set-attribute label "TITLE" (title-text text))
-    (set-attribute box "MARGIN" "0x0")
-    (cond ((cffi:null-pointer-p parent)
-           (append-child box control))
-          (t
-           (insert-child parent control box)
-           ;; IupReparent moves between two mapped or two unmapped elements
-           (map-under parent box)
-           (checked-status (iup:iup-reparent control box (cffi:null-pointer)) "IupReparent")))
-    (setf (mount-part mount :outer) box
-          (mount-part mount :label) label)))
+(defun wrapped-box (mount)
+  "The vbox (:outer) around the control of MOUNT, put there when it is first asked for: it
+holds the label and the note of the field too."
+  (let ((control (mount-part mount :control))
+        (outer (mount-part mount :outer)))
+    (if (not (cffi:pointer-eq control outer))
+        outer
+        (let ((box (create-element "vbox"))
+              (parent (iup:iup-get-parent control)))
+          (set-attribute box "MARGIN" "0x0")
+          (cond ((cffi:null-pointer-p parent)
+                 (append-child box control))
+                (t
+                 (insert-child parent control box)
+                 ;; IupReparent moves between two mapped or two unmapped elements
+                 (map-under parent box)
+                 (checked-status (iup:iup-reparent control box (cffi:null-pointer))
+                                 "IupReparent")))
+          (setf (mount-part mount :outer) box)
+          (unless (mount-prop mount :visible)
+            ;; what hid the control hides the box from now on
+            (write-hidden control nil)
+            (write-hidden box t))
+          box))))
+
+(defun write-label (mount text)
+  "The label over the control of MOUNT says TEXT; there is none until there is a text."
+  (let ((label (mount-part mount :label)))
+    (cond (label (set-attribute label "TITLE" (title-text text)))
+          (text
+           (let ((box (wrapped-box mount)))
+             (setf label (create-element "label"))
+             (set-attribute label "TITLE" (title-text text))
+             (insert-child box (first (element-children box)) label)
+             (map-under box label)
+             (setf (mount-part mount :label) label))))))
 
 ;;; ---- Props -> attributes ----
 
@@ -221,6 +292,11 @@ control, in the control's place."
     (:details :open :control "STATE" open-close)
     (:text :string :control "TITLE" title-text)
     (:badge :text :control "TITLE" title-text)
+    (:heading :text :control "TITLE" title-text)
+    (:link :label :control "TITLE" title-text)
+    (:link :href :control "URL" plain-text)
+    (:switch :checked :control "VALUE" on-off)
+    (:split :position :control "VALUE" split-value)
     (:code-block :text :control "VALUE" text-of)
     (:button :label :control "TITLE" title-text)
     (:submit-button :label :control "TITLE" title-text)
@@ -252,7 +328,7 @@ as ENCODER gives it. :SKIP from the encoder writes nothing; NIL unsets.")
 
 (defparameter *password-kinds* '(:text-input :number-input))
 
-(defparameter *unmaskable-kinds* '(:textarea :select-input :date-input))
+(defparameter *unmaskable-kinds* '(:textarea :select-input :date-input :slider :switch :radio-group :listbox :tree :combobox))
 
 (defparameter *marks* "********"
   "What stands for a text of a secret node, whatever its length.")
@@ -265,11 +341,17 @@ as ENCODER gives it. :SKIP from the encoder writes nothing; NIL unsets.")
 it tells no text. A field is left as it is: its control hides what it holds, and a
 person needs its caption."
   (flet ((marks (list) (mapcar (constantly *marks*) list)))
-    (cond ((or (null value) (member prop '(:a11y :active))
-               (member (mount-kind mount) *password-kinds*)
+    (cond ((or (null value) (member prop '(:a11y :active :enabled :visible)))
+           value)
+          ((or (member prop '(:directory :href :selected))
+               ;; the icon of a tray needs a text
+               (and (eq prop :tooltip) (not (eq :tray (mount-kind mount))))
+               ;; how far a thing got is a state too
+               (and (eq (mount-kind mount) :progress) (member prop '(:value :max))))
+           nil)
+          ((or (member (mount-kind mount) *password-kinds*)
                (eq (mount-kind mount) :checkbox))
            value)
-          ((eq prop :directory) nil)
           ((or (stringp value) (member prop '(:text :string :label :title))) *marks*)
           ((not (listp value)) value)
           (t (case prop
@@ -287,9 +369,12 @@ person needs its caption."
     (if (mount-secret mount) (masked mount prop value) value)))
 
 (defun write-shown (backend mount prop value)
-  "Write PROP = VALUE to the elements of MOUNT: marks for a text of a secret node."
-  (write-prop backend mount (mount-kind mount) prop
-              (if (mount-secret mount) (masked mount prop value) value)))
+  "Write PROP = VALUE to the elements of MOUNT: marks for a text of a secret node. A line of
+a collection has none: the collection is filled again at the commit."
+  (if (shape-row (mount-shape mount))
+      (row-changed backend mount)
+      (write-prop backend mount (mount-kind mount) prop
+                  (if (mount-secret mount) (masked mount prop value) value))))
 
 (defgeneric write-prop (backend mount kind prop value)
   (:documentation "Write PROP = VALUE of the node at MOUNT to its elements.
@@ -307,38 +392,73 @@ method has no native side."))
           (when (and element (not (eq text :skip)))
             (set-attribute element attribute text)))))))
 
-(defun replace-text (backend mount)
-  "Put a new text control in the place of MOUNT's, with PASSWORD as the node says
-now: a mapped control does not change it. What the control holds stays, and its selection."
+(defgeneric creation-attributes (kind mount)
+  (:documentation "What the props of the node at MOUNT, of KIND, ask of attributes that
+a mapped control does not change: an alist (name . value).")
+  (:method (kind mount)
+    (declare (ignore kind mount))
+    '())
+  (:method ((kind (eql :text-input)) mount)
+    (list (cons "PASSWORD" (yes-no (mount-secret mount)))))
+  (:method ((kind (eql :number-input)) mount)
+    (list (cons "PASSWORD" (yes-no (mount-secret mount))))))
+
+(defun write-creation-attributes (mount)
+  (loop for (name . value) in (setf (mount-note mount :created)
+                                    (creation-attributes (mount-kind mount) mount))
+        do (set-attribute (mount-part mount :control) name value)))
+
+(defun replace-control (backend mount)
+  "Put a new control in the place of MOUNT's, with the creation attributes its props ask for
+now, and write its props to it."
   (let* ((shape (mount-shape mount))
          (old (mount-part mount :control))
-         (text (attribute old "VALUE"))
-         (place (and (mapped-p old) (multiple-value-list (text-place mount))))
          (parent (iup:iup-get-parent old))
          (new (create-element (iup-control-class backend (mount-node mount)))))
     (prepare-control backend shape new)
-    (set-attribute new "PASSWORD" (yes-no (mount-secret mount)))
-    (register-callbacks backend mount new (shape-role shape))
-    (insert-child parent old new)
-    (map-under parent new)
     (when (cffi:pointer-eq old (mount-part mount :outer))
       (setf (mount-part mount :outer) new))
-    (setf (mount-part mount :control) new)
+    (setf (mount-part mount :control) new
+          (mount-note mount :lines) nil)
+    (write-creation-attributes mount)
+    (connect-control backend mount)
+    (insert-child parent old new)
+    (map-under parent new)
     (unregister-element backend old)
     (iup:iup-destroy old)
     (write-props backend mount (mount-props mount))
-    (set-attribute new "VALUE" text)
-    (when (and place (mapped-p new))
-      (put-caret mount (first place) (second place)))
     (setf (backend-dirty backend) t)))
+
+(defun renew-control (backend mount)
+  "A prop changed that creation attributes follow -> true when the control is a new one, with
+every prop written."
+  (cond ((equal (mount-note mount :created) (creation-attributes (mount-kind mount) mount))
+         nil)
+        ((mapped-p (mount-part mount :control))
+         (replace-control backend mount)
+         t)
+        (t (write-creation-attributes mount)
+           nil)))
+
+(defun replace-text (backend mount)
+  "REPLACE-CONTROL for a text: what it holds stays, and its selection."
+  (let* ((old (mount-part mount :control))
+         (text (attribute old "VALUE"))
+         (place (and (mapped-p old) (multiple-value-list (text-place mount)))))
+    (replace-control backend mount)
+    (let ((new (mount-part mount :control)))
+      (set-attribute new "VALUE" text)
+      (when (and place (mapped-p new))
+        (put-caret mount (first place) (second place))))))
 
 (defun write-secret (backend mount)
   "MOUNT became secret, or stopped being it: write its texts again."
   (if (member (mount-kind mount) *password-kinds*)
-      (let ((control (mount-part mount :control)))
-        (if (mapped-p control)
-            (replace-text backend mount)
-            (set-attribute control "PASSWORD" (yes-no (mount-secret mount)))))
+      (cond ((mapped-p (mount-part mount :control))
+             (replace-text backend mount))
+            (t
+             (write-creation-attributes mount)
+             (write-note backend mount)))
       (loop for (prop . value) in (mount-props mount)
             unless (eq value (masked mount prop value))
               do (write-shown backend mount prop value))))
@@ -419,28 +539,39 @@ view owns wins over their initial values."
   (declare (ignore backend kind))
   (set-attribute (mount-part mount :control) "ACTIVE" (yes-no value)))
 
+(defun write-hidden (element hidden)
+  (set-attribute element "VISIBLE" (yes-no (not hidden)))
+  (set-attribute element "FLOATING" (if hidden "IGNORE" "NO")))
+
 (defmethod write-prop (backend mount kind (prop (eql :visible)) value)
   ;; a hidden node takes no room; a window, a menu or a tray follows SHOW instead
   (declare (ignore backend kind))
   (when (shape-hideable (mount-shape mount))
-    (let ((outer (mount-part mount :outer)))
-      (set-attribute outer "VISIBLE" (yes-no value))
-      (set-attribute outer "FLOATING" (if value "NO" "IGNORE")))))
+    (write-hidden (mount-part mount :outer) (not value))))
 
 (defmethod write-prop (backend mount kind (prop (eql :label)) value)
   (declare (ignore backend kind))
   (if (shape-labelled (mount-shape mount))
-      (let ((label (mount-part mount :label)))
-        (cond (label (set-attribute label "TITLE" (title-text value)))
-              (value (wrap-label mount value))))
+      (write-label mount value)
       (call-next-method)))
 
+(defun write-tip (mount)
+  "TIP is the tooltip of the node at MOUNT, else its accessible label. A tray's TIP is its
+own; the tooltip of a secret node is not shown."
+  (when (shape-hideable (mount-shape mount))
+    (let* ((a11y (mount-prop mount :a11y))
+           (tip (or (shown-prop mount :tooltip) (and (listp a11y) (getf a11y :label))))
+           (control (mount-part mount :control)))
+      (when (or tip (attribute control "TIP"))
+        (set-attribute control "TIP" (plain-text tip))))))
+
 (defmethod write-prop (backend mount kind (prop (eql :a11y)) value)
-  ;; the accessible label reaches TIP only; a tray's TIP is its tooltip
-  (declare (ignore backend kind))
-  (let ((label (and (shape-hideable (mount-shape mount)) (listp value) (getf value :label))))
-    (when label
-      (set-attribute (mount-part mount :control) "TIP" (text-of label)))))
+  (declare (ignore backend kind value))
+  (write-tip mount))
+
+(defmethod write-prop (backend mount kind (prop (eql :tooltip)) value)
+  (declare (ignore backend kind value))
+  (write-tip mount))
 
 ;;; :READ-ONLY (ui-protocol#92). A text has READONLY. A toggle, a list and a datepick
 ;;; have nothing like it, and an inactive one takes no focus: they keep their look,
@@ -448,8 +579,13 @@ view owns wins over their initial values."
 
 (defmethod write-prop (backend mount kind (prop (eql :read-only)) value)
   (declare (ignore backend))
-  (when (member kind '(:text-input :textarea :number-input))
+  (when (member kind '(:text-input :textarea :number-input :combobox))
     (set-attribute (mount-part mount :control) "READONLY" (yes-no value))))
+
+(defmethod write-prop (backend mount kind (prop (eql :busy)) value)
+  ;; the pointer says that the program works on it
+  (declare (ignore backend kind))
+  (set-attribute (mount-part mount :control) "CURSOR" (and value "BUSY")))
 
 (defun hold-value (mount)
   "Remember what the control of the read-only node at MOUNT holds, as the program has
@@ -534,6 +670,7 @@ of the children move into it, so they keep their state."
       (insert-child parent old box)
       ;; IupReparent moves between two mapped or two unmapped elements
       (map-under parent box))
+    (prepare-control backend (mount-shape mount) box)
     (move-content backend mount box)
     (setf (mount-part mount :control) box
           (mount-part mount :outer) box)
@@ -654,8 +791,9 @@ of the children move into it, so they keep their state."
     (write-table-sort mount)))
 
 (defmethod write-prop (backend mount (kind (eql :table)) (prop (eql :rows)) value)
-  (declare (ignore backend value))
-  (write-table-rows mount))
+  (declare (ignore value))
+  (write-table-rows mount)
+  (mark-stale backend mount))
 
 (defmethod write-prop (backend mount (kind (eql :table)) (prop (eql :sort)) value)
   (declare (ignore backend value))
@@ -737,25 +875,31 @@ of the children move into it, so they keep their state."
 ;;; ---- How a child sits in its parent ----
 
 (defparameter *placements*
-  ;; child kind, parent kind (T: any), placement
+  ;; child kind, parent kind (T: any), placement; the first that matches
   '((:menu-bar t :menu-bar)
     (:dialog t :dialog)
+    (:popover t :dialog)
     (:alert t :dialog)
     (:file-chooser t :chooser)
-    (:menu :tray :tray-menu))
+    (:menu :tray :tray-menu)
+    (:menu :window :context-menu)
+    (:option t :row)
+    (:tree-item t :row)
+    (t :split :pane)
+    (t :item-list :item))
   "The children that are not in the parent's container. Every other child is
 :FLOW: its :outer is a child of the parent's :container, in order.")
 
-(defparameter *covered-placements* '(:flow :menu-bar)
+(defparameter *covered-placements* '(:flow :menu-bar :pane :item :row)
   "An attached child placed this way is destroyed by IUP with its parent's
 element.")
 
 (defun placement-for (parent child)
-  (let ((row (find-if (lambda (row)
-                        (and (eq (first row) (mount-kind child))
-                             (or (eq t (second row)) (eq (second row) (mount-kind parent)))))
-                      *placements*)))
-    (if row (third row) :flow)))
+  (flet ((matches (wanted mount) (or (eq t wanted) (eq wanted (mount-kind mount)))))
+    (let ((row (find-if (lambda (row)
+                          (and (matches (first row) child) (matches (second row) parent)))
+                        *placements*)))
+      (if row (third row) :flow))))
 
 (defgeneric place-child (backend placement parent child)
   (:documentation "Put CHILD where PLACEMENT says under PARENT (both mounts).
@@ -816,16 +960,20 @@ True when it sits there now."))
   (setf (backend-choosers backend)
         (delete (mount-handle child) (backend-choosers backend))))
 
-(defmethod place-child (backend (placement (eql :tray-menu)) parent child)
-  ;; a tray's menu is a plain menu: the submenu made for it goes
-  (let ((submenu (mount-part child :control))
-        (menu (mount-part child :container))
-        (tray (mount-part parent :control)))
+(defun plain-menu (backend mount)
+  "The menu of MOUNT as one that is popped up: the submenu made for it goes -> the menu."
+  (let ((submenu (mount-part mount :control))
+        (menu (mount-part mount :container)))
     (unless (cffi:pointer-eq submenu menu)
       (iup:iup-detach menu)
       (unregister-element backend submenu)
       (iup:iup-destroy submenu)
-      (setf (mount-parts child) (list :outer menu :control menu :container menu)))
+      (setf (mount-parts mount) (list :outer menu :control menu :container menu)))
+    menu))
+
+(defmethod place-child (backend (placement (eql :tray-menu)) parent child)
+  (let ((menu (plain-menu backend child))
+        (tray (mount-part parent :control)))
     (set-handle-attribute tray "MENU" menu)
     ;; a tray that does not keep MENU (GTK's XEmbed tray): the backend keeps
     ;; the menu and ON-TRAY-CLICK pops it up
@@ -855,34 +1003,38 @@ True when it sits there now."))
   "The dialog element of the nearest window or dialog above MOUNT, or NIL."
   (loop for above = (mount-parent mount) then (mount-parent above)
         while above
-        when (eq :dialog (shape-present (mount-shape above)))
+        when (dialog-shape-p (mount-shape above))
           return (mount-part above :control)))
+
+(defun map-dialog (backend mount)
+  "Map the dialog of MOUNT under its owner, its size settled: it does not show yet -> the
+dialog."
+  (let ((dialog (mount-part mount :control))
+        (owner (owner-dialog mount)))
+    (when owner
+      (set-handle-attribute dialog "PARENTDIALOG" owner))
+    (when (eq (iup-backend-show backend) :inactive)
+      (set-attribute dialog "SHOWNOACTIVATE" "YES")
+      (set-attribute dialog "SHOWNOFOCUS" "YES"))
+    (map-element dialog)
+    (fit-new-dialog backend mount owner)
+    (setf (mount-note mount :presented) t)
+    dialog))
 
 (defgeneric present (backend how mount)
   (:documentation "BACKEND-COMMIT, for an attached mount whose shape has
 PRESENT = HOW: bring it up the first time, keep its layout later."))
 
 (defmethod present (backend (how (eql :dialog)) mount)
-  (let ((dialog (mount-part mount :control))
-        (show (iup-backend-show backend)))
-    (cond ((mount-note mount :presented)
-           (when (backend-dirty backend)
-             (grow-dialog backend mount)))
-          (t
-           (let ((owner (owner-dialog mount)))
-             (when owner
-               (set-handle-attribute dialog "PARENTDIALOG" owner))
-             (when (eq show :inactive)
-               (set-attribute dialog "SHOWNOACTIVATE" "YES")
-               (set-attribute dialog "SHOWNOFOCUS" "YES"))
-             ;; mapped first: its size is settled before it shows
-             (map-element dialog)
-             (fit-new-dialog backend mount owner)
-             ;; SHOW NIL maps and never shows
-             (when show
-               (checked-status (iup:iup-show dialog) "IupShow")
-               (keep-on-screen mount (work-area-of backend dialog) t t)))
-           (setf (mount-note mount :presented) t)))))
+  (cond ((mount-note mount :presented)
+         (when (backend-dirty backend)
+           (grow-dialog backend mount)))
+        (t
+         (let ((dialog (map-dialog backend mount)))
+           ;; SHOW NIL maps and never shows
+           (when (iup-backend-show backend)
+             (checked-status (iup:iup-show dialog) "IupShow")
+             (keep-on-screen mount (work-area-of backend dialog) t t))))))
 
 (defmethod present (backend (how (eql :tray)) mount)
   (unless (mount-note mount :presented)

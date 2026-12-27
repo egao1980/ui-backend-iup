@@ -5,10 +5,15 @@
 
 (defparameter *perform-props*
   ;; action, kinds, the prop whose writer sets the native state
-  '((:change (:text-input :textarea :number-input :date-input :select-input) :value)
-    (:change (:checkbox) :checked)
+  '((:change (:text-input :textarea :number-input :date-input :select-input
+              :slider :radio-group :combobox) :value)
+    (:change (:checkbox :switch) :checked)
+    (:change (:split) :position)
+    (:search (:combobox) :text)
     (:toggle (:details) :open)
-    (:select (:tabs) :active))
+    (:toggle (:tree-item) :expanded)
+    (:select (:tabs) :active)
+    (:select (:listbox :tree :table) :selected))
   "What BACKEND-PERFORM writes natively before the protocol dispatches. Every
 other action has no native state to set first.")
 
@@ -28,7 +33,8 @@ caret has no default there: an insert is dispatched here, as the :CHANGE it is."
       (binding:with-iup-float-traps
           (setf (mount-prop mount prop) (first payload))
         (with-echo-mark (mount)
-          (write-shown backend mount prop (first payload)))))
+          (write-shown backend mount prop (first payload)))
+        (fill-stale backend)))
     (when (member action *chooser-answers*)
       (setf (backend-choosers backend) (delete handle (backend-choosers backend))))
     (if (and mount
@@ -44,7 +50,9 @@ caret has no default there: an insert is dispatched here, as the :CHANGE it is."
         (call-next-method))))
 
 (defmethod ui:backend-focus ((backend iup-backend) handle)
-  (let ((mount (find-mount backend handle)))
+  (let* ((row (find-mount backend handle))
+         ;; a row has no element: the focus goes to its collection
+         (mount (if (and row (shape-row (mount-shape row))) (collection-of row) row)))
     (when mount
       (binding:with-iup-float-traps
           (iup:iup-set-focus (mount-part mount :control))
