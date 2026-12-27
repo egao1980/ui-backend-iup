@@ -55,8 +55,12 @@ redraw."
         when (and button (same-element-p button (iup:iup-get-focus)))
           return (str (iup:iup-get-attribute button "TITLE"))))
 
+(defun set-focus (element)
+  ;; AppKit computes with floats that trap in SBCL: a call from outside IUP's loop needs the mask
+  (cl-stack-iup:with-iup-float-traps (iup:iup-set-focus element)))
+
 (defun choose (run position)
-  (iup:iup-set-focus (alert-button run position)))
+  (set-focus (alert-button run position)))
 
 (defun send (run &rest message)
   (ui:ui-send message run)
@@ -105,7 +109,7 @@ redraw."
                (testing how
                  (choose run 1)
                  (settle run)
-                 (iup:iup-set-focus field)
+                 (set-focus field)
                  (settle run)
                  (send run :set :question how)
                  (settle run)

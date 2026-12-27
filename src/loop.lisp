@@ -252,7 +252,7 @@ commits and steps are never re-entered."
 caller does."
   (let ((deadline (+ (now) seconds)))
     (when (zerop (backend-waiting backend))
-      (settle-questions backend))
+      (binding:with-iup-float-traps (settle-questions backend)))
     (setf (backend-woken backend) nil)
     (incf (backend-waiting backend))
     (unwind-protect
