@@ -10,29 +10,34 @@
 
 (defparameter *callbacks*
   ;; role, signature, IUP callback, handler, result
-  '((:button        :ih     "ACTION"          on-click          :default)
-    (:menu-item     :ih     "ACTION"          on-click          :default)
-    (:submit-button :ih     "ACTION"          on-submit-click   :default)
-    (:text          :ih     "VALUECHANGED_CB" on-value-changed  :default)
-    (:line-text     :ih     "VALUECHANGED_CB" on-value-changed  :default)
-    (:line-text     :ih-i   "K_ANY"           on-key            :continue)
-    (:toggle        :ih     "VALUECHANGED_CB" on-value-changed  :default)
-    (:list          :ih     "VALUECHANGED_CB" on-value-changed  :default)
-    (:datepick      :ih     "VALUECHANGED_CB" on-value-changed  :default)
-    (:expander      :ih     "ACTION"          on-expander       :default)
-    (:tabs          :ih-ii  "TABCHANGEPOS_CB" on-tab-change     :default)
-    (:table         :ih-i   "SORT_CB"         on-sort           :ignore)
-    (:table         :ih-ii  "ENTERITEM_CB"    on-enter-item     :default)
-    (:window        :ih     "CLOSE_CB"        on-close          :ignore)
-    (:window        :ih-ii  "RESIZE_CB"       on-resize         :default)
-    (:window        :ih-i   "FOCUS_CB"        on-focus          :default)
-    (:window        :drop   "DROPFILES_CB"    on-drop           :default)
-    (:dialog        :ih     "CLOSE_CB"        on-close          :ignore)
-    (:alert         :ih     "CLOSE_CB"        on-close          :ignore)
-    (:alert-button  :ih     "ACTION"          on-alert-button   :default)
-    (:tray          :ih-iii "TRAYCLICK_CB"    on-tray-click     :default)
-    (:timer         :ih     "ACTION_CB"       on-timer          :default)
-    (:message       :post   "POSTMESSAGE_CB"  on-post-message   :handler))
+  (append
+   '((:button        :ih     "ACTION"          on-click          :default)
+     (:menu-item     :ih     "ACTION"          on-click          :default)
+     (:submit-button :ih     "ACTION"          on-submit-click   :default)
+     (:text          :ih     "VALUECHANGED_CB" on-value-changed  :default)
+     (:line-text     :ih     "VALUECHANGED_CB" on-value-changed  :default)
+     (:line-text     :ih-i   "K_ANY"           on-key            :continue)
+     (:toggle        :ih     "VALUECHANGED_CB" on-value-changed  :default)
+     (:list          :ih     "VALUECHANGED_CB" on-value-changed  :default)
+     (:datepick      :ih     "VALUECHANGED_CB" on-value-changed  :default)
+     (:expander      :ih     "ACTION"          on-expander       :default)
+     (:tabs          :ih-ii  "TABCHANGEPOS_CB" on-tab-change     :default)
+     (:table         :ih-i   "SORT_CB"         on-sort           :ignore)
+     (:table         :ih-ii  "ENTERITEM_CB"    on-enter-item     :default)
+     (:window        :ih     "CLOSE_CB"        on-close          :ignore)
+     (:window        :ih-ii  "RESIZE_CB"       on-resize         :default)
+     (:window        :ih-i   "FOCUS_CB"        on-focus          :default)
+     (:window        :drop   "DROPFILES_CB"    on-drop           :default)
+     (:dialog        :ih     "CLOSE_CB"        on-close          :ignore)
+     (:alert         :ih     "CLOSE_CB"        on-close          :ignore)
+     (:alert-button  :ih     "ACTION"          on-alert-button   :default)
+     (:tray          :ih-iii "TRAYCLICK_CB"    on-tray-click     :default)
+     (:timer         :ih     "ACTION_CB"       on-timer          :default)
+     (:message       :post   "POSTMESSAGE_CB"  on-post-message   :handler))
+   ;; every control the Tab key reaches
+   (loop for role in '(:button :submit-button :text :line-text :toggle :list :datepick
+                       :tabs :table :code-block)
+         collect (list role :got-focus "GETFOCUS_CB" 'on-got-focus :default)))
   "The callback table. RESULT is what the C callback returns: IUP_DEFAULT,
 IUP_IGNORE (CLOSE_CB never lets IUP close a window; SORT_CB keeps IUP from
 sorting the rows itself), IUP_CONTINUE, or :HANDLER for what the handler
@@ -42,6 +47,7 @@ arguments after it.")
 (defparameter *signatures*
   ;; signature, the C callback, what it returns for an element the table does not hold
   '((:ih     ih-callback     :ignore)
+    (:got-focus got-focus-callback :default)
     (:ih-i   ih-i-callback   :default)
     (:ih-ii  ih-ii-callback  :default)
     (:ih-iii ih-iii-callback :default)
@@ -94,6 +100,9 @@ element that is gone still answers IUP_IGNORE.")
 
 (cffi:defcallback ih-callback :int ((element :pointer))
   (native-event :ih element))
+
+(cffi:defcallback got-focus-callback :int ((element :pointer))
+  (native-event :got-focus element))
 
 (cffi:defcallback ih-i-callback :int ((element :pointer) (a :int))
   (native-event :ih-i element a))
@@ -236,6 +245,13 @@ name as an upper-case keyword, then the value."
 (defun on-focus (backend mount element focus)
   (declare (ignore element))
   (dispatch backend mount :focus (plusp focus)))
+
+(defun on-got-focus (backend mount element)
+  "The Tab key reaches a control the window does not show. A click does not: scrolling
+under the pointer would take the button's release away from the control."
+  (declare (ignore backend))
+  (unless (pointer-over-p element)
+    (reveal mount)))
 
 (defun on-drop (backend mount element file left x y)
   ;; IUP calls once per file, LEFT running down to 0: one message per drop

@@ -54,7 +54,10 @@
    (make-shape :text '(ui:text) "label" :hideable t)
    (make-shape :badge '(ui:badge canvas:badge) "label" :hideable t)
    (make-shape :code-block '(ui:code-block canvas:code-block) "text"
-               :static '(("MULTILINE" . "YES") ("READONLY" . "YES")) :hideable t)
+               :static '(("MULTILINE" . "YES") ("READONLY" . "YES") ("EXPAND" . "HORIZONTAL")
+                         ;; GTK takes a number of lines after the map only from one given before
+                         ("VISIBLELINES" . "1"))
+               :role :code-block :hideable t)
    (make-shape :kv-list '(ui:kv-list canvas:kv-list) "gridbox"
                :static '(("NUMDIV" . "2")) :hideable t)
    (make-shape :table '(ui:table canvas:table) "table" :role :table :hideable t)
@@ -62,7 +65,8 @@
                :role :submit-button :hideable t)
    (make-shape :button '(ui:button) "button" :role :button :hideable t)
    (make-shape :textarea '(ui:textarea canvas:textarea) "text"
-               :static '(("MULTILINE" . "YES") ("EXPAND" . "HORIZONTAL"))
+               :static `(("MULTILINE" . "YES") ("EXPAND" . "HORIZONTAL")
+                         ("VISIBLELINES" . ,(rows-text nil)))
                :role :text :labelled t :hideable t)
    (make-shape :text-input '(ui:text-input canvas:text-input) "text"
                :static '(("EXPAND" . "HORIZONTAL"))
@@ -118,6 +122,11 @@ node class to another IUP class."))
   (:documentation "Make the elements a node of KIND has around its CONTROL and
 set the parts of MOUNT."))
 
+(defun add-viewport (mount)
+  "Put a scrollbox in the dialog of MOUNT: what does not fit the screen is scrolled to."
+  (setf (mount-part mount :viewport)
+        (append-child (mount-part mount :control) (create-element "scrollbox"))))
+
 (defmethod build-parts (backend kind mount control)
   (declare (ignore backend kind))
   (let* ((shape (mount-shape mount))
@@ -126,7 +135,10 @@ set the parts of MOUNT."))
     (cond ((eq container :control)
            (setf (mount-part mount :container) control))
           (container
-           (let ((box (append-child control (create-element container))))
+           (let ((box (append-child (if (eq (shape-present shape) :dialog)
+                                        (add-viewport mount)
+                                        control)
+                                    (create-element container))))
              (loop for (name . value) in (shape-container-static shape)
                    do (set-attribute box name value))
              (setf (mount-part mount :container) box))))))
@@ -141,14 +153,15 @@ set the parts of MOUNT."))
 
 (defmethod build-parts (backend (kind (eql :alert)) mount control)
   (declare (ignore backend))
-  (let* ((box (append-child control (create-element "vbox")))
+  (setf (mount-parts mount) (list :outer control :control control))
+  (let* ((box (append-child (add-viewport mount) (create-element "vbox")))
          (label (append-child box (create-element "label")))
          (buttons (append-child box (create-element "hbox"))))
     (loop for (name . value) in *box-attributes*
           do (set-attribute box name value))
     (set-attribute buttons "GAP" "6")
-    (setf (mount-parts mount)
-          (list :outer control :control control :label label :container buttons))))
+    (setf (mount-part mount :label) label
+          (mount-part mount :container) buttons)))
 
 (defun wrap-label (mount text)
   "Make MOUNT a labelled input: a vbox (:outer) of a label (:label) and the
@@ -158,6 +171,7 @@ control, in the control's place."
          (label (append-child box (create-element "label")))
          (parent (iup:iup-get-parent control)))
     (set-attribute label "TITLE" (title-text text))
+    (set-attribute box "MARGIN" "0x0")
     (cond ((cffi:null-pointer-p parent)
            (append-child box control))
           (t
@@ -191,6 +205,7 @@ control, in the control's place."
     (:text-input :value :control "VALUE" text-of)
     (:text-input :placeholder :control "CUEBANNER" plain-text)
     (:textarea :value :control "VALUE" text-of)
+    (:textarea :rows :control "VISIBLELINES" rows-text)
     (:textarea :placeholder :control "CUEBANNER" plain-text)
     (:number-input :value :control "VALUE" text-of)
     (:date-input :value :control "VALUE" iso->iup-date)
@@ -386,9 +401,9 @@ written it."
 
 ;;; window
 
-(defun size-text (width height)
-  (and (or width height)
-       (format nil "~@[~D~]x~@[~D~]" (and width (round width)) (and height (round height)))))
+(defmethod write-prop (backend mount (kind (eql :code-block)) (prop (eql :text)) value)
+  (call-next-method)
+  (set-attribute (mount-part mount :control) "VISIBLELINES" (code-lines value)))
 
 (defun write-window-size (mount)
   (set-attribute (mount-part mount :control) "RASTERSIZE"
@@ -768,33 +783,6 @@ True when it sits there now."))
         when (eq :dialog (shape-present (mount-shape above)))
           return (mount-part above :control)))
 
-(defun note-content-size (mount)
-  "Keep the natural size of what the dialog of MOUNT holds -> width, height and
-the width and height kept before (0 at first)."
-  (let ((content (first (element-children (mount-part mount :control)))))
-    (destructuring-bind (old-width . old-height) (or (mount-note mount :content-size) '(0 . 0))
-      (multiple-value-bind (width height)
-          (if content (size-attribute content "NATURALSIZE") (values 0 0))
-        (setf (mount-note mount :content-size) (cons width height))
-        (values width height old-width old-height)))))
-
-(defun grow-dialog (mount)
-  "Lay the dialog of MOUNT out again, and enlarge it when its content came to need
-more room than it has. It never gets smaller, and a size the user or the program
-chose stays while the content's natural size does not grow."
-  (let ((dialog (mount-part mount :control)))
-    (iup:iup-refresh dialog)
-    (multiple-value-bind (width height old-width old-height) (note-content-size mount)
-      (multiple-value-bind (client-width client-height) (size-attribute dialog "CLIENTSIZE")
-        (let ((more-width (if (> width old-width) (max 0 (- width client-width)) 0))
-              (more-height (if (> height old-height) (max 0 (- height client-height)) 0)))
-          (when (or (plusp more-width) (plusp more-height))
-            (multiple-value-bind (outer-width outer-height) (size-attribute dialog "RASTERSIZE")
-              (set-attribute dialog "RASTERSIZE"
-                             (size-text (+ outer-width more-width)
-                                        (+ outer-height more-height))))
-            (iup:iup-refresh dialog)))))))
-
 (defgeneric present (backend how mount)
   (:documentation "BACKEND-COMMIT, for an attached mount whose shape has
 PRESENT = HOW: bring it up the first time, keep its layout later."))
@@ -804,19 +792,21 @@ PRESENT = HOW: bring it up the first time, keep its layout later."))
         (show (iup-backend-show backend)))
     (cond ((mount-note mount :presented)
            (when (backend-dirty backend)
-             (grow-dialog mount)))
+             (grow-dialog backend mount)))
           (t
            (let ((owner (owner-dialog mount)))
              (when owner
-               (set-handle-attribute dialog "PARENTDIALOG" owner)))
-           (when (eq show :inactive)
-             (set-attribute dialog "SHOWNOACTIVATE" "YES")
-             (set-attribute dialog "SHOWNOFOCUS" "YES"))
-           ;; SHOW NIL maps and never shows
-           (if show
+               (set-handle-attribute dialog "PARENTDIALOG" owner))
+             (when (eq show :inactive)
+               (set-attribute dialog "SHOWNOACTIVATE" "YES")
+               (set-attribute dialog "SHOWNOFOCUS" "YES"))
+             ;; mapped first: its size is settled before it shows
+             (map-element dialog)
+             (fit-new-dialog backend mount owner)
+             ;; SHOW NIL maps and never shows
+             (when show
                (checked-status (iup:iup-show dialog) "IupShow")
-               (map-element dialog))
-           (note-content-size mount)
+               (keep-on-screen dialog (work-area-of backend dialog) t t)))
            (setf (mount-note mount :presented) t)))))
 
 (defmethod present (backend (how (eql :tray)) mount)

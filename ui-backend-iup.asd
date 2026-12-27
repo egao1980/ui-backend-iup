@@ -13,6 +13,7 @@
                (:file "conditions")
                (:file "native")
                (:file "backend")
+               (:file "sizes")
                (:file "mapping")
                (:file "callbacks")
                (:file "ops")
@@ -28,6 +29,7 @@
                (:version "cl-stack-iup" "4.0.0.3")
                "cffi"
                "bordeaux-threads"
+               (:version "cl-stack-accesskit/desktop" "0.24.0.0")
                (:version "rove" "0.15.1")
                (:version "rove-fixtures" "0.1.2"))
   :pathname "tests"
@@ -36,6 +38,7 @@
                (:file "support")
                (:file "surface-test")
                (:file "mapping-test")
+               (:file "size-test")
                (:file "gallery-test")
                (:file "events-test")
                (:file "perform-test")
@@ -46,5 +49,5 @@
                (:file "read-only-test")
                (:file "shown-stop-test"))
   :perform (test-op (o c)
-                    (unless (symbol-call :rove :run c)
+                    (unless (symbol-call :ui-backend-iup/tests :run-tests-apart)
                       (error "tests failed for ~A" (component-name c)))))

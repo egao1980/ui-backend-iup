@@ -36,7 +36,8 @@ other action has no native state to set first.")
   (let ((mount (find-mount backend handle)))
     (when mount
       (binding:with-iup-float-traps
-        (iup:iup-set-focus (mount-part mount :control))))
+          (iup:iup-set-focus (mount-part mount :control))
+        (reveal mount)))
     nil))
 
 ;;; ---- Clipboard: the IUP clipboard element, TEXT ----

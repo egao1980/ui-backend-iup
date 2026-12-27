@@ -1,5 +1,31 @@
 (in-package #:ui-backend-iup/tests)
 
+;;; ---- Where the windows go: on Windows the suite runs on a private desktop ----
+
+(defun private-desktops-p ()
+  "True where cl-stack-accesskit/desktop has its functions: Windows, SBCL."
+  (fboundp 'cl-stack-accesskit.desktop:run-on-private-desktop))
+
+(defun on-private-desktop-p ()
+  (handler-case (cl-stack-accesskit.desktop:require-private-desktop)
+    (cl-stack-accesskit.desktop:private-desktop-error () nil)))
+
+(defun check-desktop ()
+  "An error before a test makes an IUP window on the desktop of the person at the
+machine, a REPL included. Off Windows there is nothing to check."
+  (when (private-desktops-p)
+    (cl-stack-accesskit.desktop:require-private-desktop)))
+
+(defun run-tests-apart ()
+  "The body of the test-op -> true when every test passed. On Windows the tests run in
+a second Lisp on a private desktop, while the front of this one is watched: a window of
+the run that comes there ends it."
+  (if (or (not (private-desktops-p)) (on-private-desktop-p))
+      (and (rove:run "ui-backend-iup/tests") t)
+      (cl-stack-accesskit.desktop:private-desktop-value
+       "(run-tests-apart)" :systems '("ui-backend-iup/tests") :package '#:ui-backend-iup/tests
+       :timeout 1800)))
+
 ;;; Shared helpers. Brief: cl-stack docs/capabilities/ui.md, "ui-backend-iup
 ;;; contract". Only exported names are used: ui-protocol 0.3.0, its headless
 ;;; backend and gallery, ui-backend-iup, cl-stack-iup and cl-stack-iup.ffi.
@@ -93,6 +119,7 @@ dialog itself and can make IupCreate fail for some node classes."))
 
 (defun make-backend (&rest initargs)
   "A PROBE-BACKEND that shows nothing and opens no OS dialog unless INITARGS say so."
+  (check-desktop)
   (apply #'make-instance 'probe-backend
          (append initargs (list :show nil :native-dialogs nil))))
 

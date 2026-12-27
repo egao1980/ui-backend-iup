@@ -142,9 +142,9 @@ parent's element goes with that element."
       (post-message backend))))
 
 (defun iup-native-handle (run key-path &key (part :control))
-  "The Ihandle* of PART (:CONTROL, :OUTER, :CONTAINER or :LABEL) of the node
-mounted at KEY-PATH in RUN; NIL when no node is there or it has no such part.
-UI thread only."
+  "The Ihandle* of PART (:CONTROL, :OUTER, :CONTAINER, :LABEL, or :VIEWPORT, the scrollbox
+of a window or a dialog) of the node mounted at KEY-PATH in RUN; NIL when no node is there
+or it has no such part. UI thread only."
   (ui:check-ui-thread run 'iup-native-handle)
   (let* ((handle (ui:ui-handle run key-path))
          (mount (and handle (find-mount (ui:ui-run-backend run) handle))))

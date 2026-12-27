@@ -24,4 +24,5 @@
    #:iup-call-error
    #:iup-call-error-function
    #:iup-unmaskable-secret
-   #:iup-unmaskable-secret-class))
+   #:iup-unmaskable-secret-class
+   #:iup-work-areas))
