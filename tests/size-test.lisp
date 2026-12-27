@@ -181,6 +181,41 @@
     (send-step run '(:fields 2))
     (ok (in-view-p run '("w" "f1")) "and brings it back when all fits")))
 
+(deftest-parametrize a-little-too-high-is-reached-too ((missing) (1) (8) (16) (17) (30))
+  "IUP's scrollbox ignores a scroll position when less than a scrollbar's width is hidden."
+  (let ((full (with-iup-run (run (page :fields 12)) (second (size-of run '("w"))))))
+    (with-iup-run (run (page :fields 12)
+                       :backend (small-screen (list (list 0 0 500 (- full missing)))))
+      (ok (<= (second (size-of run '("w"))) (- full missing)))
+      (iup:iup-set-str-attribute (native run '("w") :viewport) "SCROLLTO" "BOTTOM")
+      (ok (in-view-p run '("w" "f12"))))))
+
+(defun wheel (run key-path clicks)
+  "Turn the mouse wheel over the control at KEY-PATH: the message Windows sends it."
+  (let ((element (native run key-path)))
+    (cl-stack-iup:with-iup-float-traps
+        (cffi:foreign-funcall
+         "SendMessageW" :pointer (cl-stack-iup:iup-attribute-pointer element "WID")
+         :uint #x20A ; WM_MOUSEWHEEL
+         :size (ash (logand (* 120 clicks) #xffff) 16)
+         :size (logior (logand (1+ (iup:iup-get-int element "SCREENPOSITION")) #xffff)
+                       (ash (logand (1+ (iup:iup-get-int2 element "SCREENPOSITION"))
+                                    #xffff)
+                            16))
+         :size)))
+  (pump run))
+
+(deftest the-wheel-scrolls-the-window
+  (if (private-desktops-p)
+      (with-iup-run (run (page :fields 30) :backend (small-screen (list +small+) :show :inactive))
+        (pump run)
+        (wheel run '("w" "f1") -3)
+        (let ((y (int-attr run '("w") "POSY" :viewport)))
+          (ok (plusp y) "over a field")
+          (wheel run '("w" "f1") 1)
+          (ok (< (int-attr run '("w") "POSY" :viewport) y) "and back")))
+      (skip "the wheel is turned with a Windows message")))
+
 (deftest the-focused-field-is-in-view
   (with-iup-run (run (page :fields 30) :backend (small-screen (list +small+)))
     (flet ((focus (key) (fire (native run (list "w" key)) "GETFOCUS_CB")))

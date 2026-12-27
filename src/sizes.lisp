@@ -79,7 +79,11 @@ these directions it may get smaller too."
           (let ((frame-width (- outer-width client-width))
                 (frame-height (- outer-height client-height)))
             (flet ((fit (now needed frame limit)
-                     (max (if fresh (min now limit) now) (min (+ needed frame) limit))))
+                     (let* ((all (+ needed frame))
+                            ;; a scrollbox does not scroll by less than a scrollbar's width
+                            (room (cond ((<= all limit) all)
+                                        (t (min limit (- all bar))))))
+                       (max (if fresh (min now room) now) room))))
               (destructuring-bind (limit-width limit-height) (cddr area)
                 (let* ((width (if wider
                                   (fit outer-width content-width frame-width limit-width)
