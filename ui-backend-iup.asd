@@ -1,9 +1,9 @@
 (defsystem "ui-backend-iup"
-  :version "0.4.2"
+  :version "0.5.0"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"
-  :depends-on ((:version "ui-protocol" "0.14.0")
+  :depends-on ((:version "ui-protocol" "0.23.0")
                (:version "cl-stack-iup" "4.0.0.3")
                "cffi"
                "bordeaux-threads")
@@ -14,6 +14,7 @@
                (:file "native")
                (:file "backend")
                (:file "sizes")
+               (:file "caret")
                (:file "mapping")
                (:file "callbacks")
                (:file "ops")
@@ -48,6 +49,7 @@
                (:file "errors-test")
                (:file "secret-test")
                (:file "read-only-test")
+               (:file "text-selection-test")
                (:file "shown-stop-test"))
   :perform (test-op (o c)
                     (unless (symbol-call :ui-backend-iup/tests :run-tests-apart)
