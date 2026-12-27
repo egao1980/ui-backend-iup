@@ -20,7 +20,7 @@
 (defun read-only-program (&rest initargs)
   (apply #'make-instance 'recorder :view #'read-only-view initargs))
 
-(defun put (run key value)
+(defun program-sets (run key value)
   "The program changes its model."
   (ui:ui-send (list key value) run)
   (ui:ui-run-step run))
@@ -30,7 +30,7 @@
     (dolist (key '("name" "notes" "age"))
       (ok (equal "YES" (attr run (list "w" key) "READONLY")) key)
       (ok (not (equal "NO" (attr run (list "w" key) "ACTIVE"))) "it takes the focus"))
-    (put run :read-only nil)
+    (program-sets run :read-only nil)
     (dolist (key '("name" "notes" "age"))
       (ok (equal "NO" (attr run (list "w" key) "READONLY")) key))))
 
@@ -44,9 +44,9 @@
       (ok (equal "2026/12/27" (attr run '("w" "day") "VALUE")))
       (ok (equal "ON" (attr run '("w" "news") "VALUE")))
       (ok (eql 2 (int-attr run '("w" "size") "VALUE")))
-      (put run :read-only nil)
+      (program-sets run :read-only nil)
       (ok (equal '((:day "2027-01-02") (:news nil) (:size "s")) (changes)) "editable again")
-      (put run :read-only t)
+      (program-sets run :read-only t)
       (ok (null (after run (set-toggle run '("w" "news") t))))
       (ok (equal "OFF" (attr run '("w" "news") "VALUE")) "to what the person had chosen"))))
 
@@ -54,8 +54,8 @@
   (with-iup-run (run (read-only-program))
     (loop for (key name value shown)
             in '((:name "name" "Grace" "Grace") (:notes "notes" "x" "x") (:age "age" 41 "41")
-                 (:day "day" "2027-01-02" "2027/01/02") (:news "news" nil "OFF") (:size "size" "s" "1"))
-          do (put run key value)
+                 (:day "day" "2027-11-12" "2027/11/12") (:news "news" nil "OFF") (:size "size" "s" "1"))
+          do (program-sets run key value)
              (ok (equal shown (attr run (list "w" name) "VALUE")) name))
     (after run (set-toggle run '("w" "news") t))
     (ok (equal "OFF" (attr run '("w" "news") "VALUE")) "the new value is what is put back")))
