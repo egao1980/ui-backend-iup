@@ -70,7 +70,9 @@
   "What a person does at the border of the window W, which is shown: GTK gives an unshown
 one no new size."
   (set-native run '("w") "RASTERSIZE" (format nil "~Dx~D" width height))
-  (iup:iup-refresh (native run '("w")))
+  ;; Cocoa overflows a float inside this call. A trap would unwind through its frames, and
+  ;; closing the window crashes after that (#27).
+  (cl-stack-iup:with-iup-float-traps (iup:iup-refresh (native run '("w"))))
   (pump run 0.2))
 
 (defmacro with-log-lines ((lines) &body body)
