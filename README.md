@@ -50,6 +50,7 @@ Package `ui-backend-iup`.
 | `iup-work-areas` `backend` | Generic (0.4.0). The work areas of the monitors, a list of `(x y width height)` in pixels, the main monitor's first. No window grows larger than the one it is on. Specialise it on a subclass to keep windows smaller. |
 | `iup-choose-files` `backend handle` | Generic. Called for a mounted file chooser when `native-dialogs` is true; `handle` is its `filedlg`. Returns the chosen paths, `NIL` when cancelled. The default method runs `IupPopup`. |
 | `iup-call-error`, `iup-call-error-function` | An IUP call failed; the reader gives the C function's name. Inside an op it reaches the program as the `cause` of `ui-protocol:ui-backend-error`. |
+| `iup-wrong-thread` | A `ui-error` (0.4.2): `backend-start` on a thread while another one has IUP open (see Threads). Restart `cl-stack-iup:retry`. |
 | `iup-unmaskable-secret`, `iup-unmaskable-secret-class` | A secret node of a class IUP can only show in clear (see Secrets); the reader gives the node class. Also a `cause` of `ui-backend-error`. |
 
 Everything else is `ui-protocol`: `run-ui`, `make-ui-run`, `ui-act`, `ui-tree`, `ui-stop`, and the restarts of `ui-backend-error` (`continue`, `abort-run`) and of an unsupported node (`use-placeholder`, `skip-node`).
@@ -129,6 +130,10 @@ A table shows the rows the program gives it. Clicking a sortable column header s
 IUP runs on one thread: the thread that calls `run-ui` (or `ui-run-start`) is the UI thread, and every op, callback and `iup-native-handle` call belongs to it. On macOS that must be the process's main thread (`backend-requires-main-thread-p` is true there); `run-ui` moves there by itself when it can.
 
 Other threads reach a running program through `ui-protocol` (`ui-act`, `ui-send`, `ui-tree`, `ui-call`, `ui-stop`): the backend posts a message to the IUP loop. With no native event loop (a driven run: `ui-run-step` and `backend-wait`), `backend-wait` pumps IUP events itself, so timers and `ui-wait-for` work there too.
+
+Runs may follow each other on different threads (0.4.2): each one opens IUP on its own thread and closes it again. Before, a run that ended outside IUP's loop, such as a driven one, left a request to quit behind on Windows. The next `run-ui` on that thread returned at once, and one on another thread did not return when it was stopped. When a thread of yours opened IUP itself and has it open, only that thread can start a run: on Windows, `backend-start` on another one signals `iup-wrong-thread`, after two seconds when that thread does not process its messages. Close IUP there and invoke `cl-stack-iup:retry`, or start the run on that thread.
+
+A program may replace its only window, or show none for a while (0.4.2): while a run lives, IUP's global `LOCKLOOP` is `YES`, so that IUP does not end the loop when the last window goes away. The value from before comes back when the run stops.
 
 Closing the last window with no `:on-close` handler ends the run. IUP never closes a window by itself: the program decides.
 
