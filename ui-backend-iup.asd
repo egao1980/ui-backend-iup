@@ -1,5 +1,5 @@
 (defsystem "ui-backend-iup"
-  :version "0.7.0"
+  :version "0.7.1"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -26,7 +26,7 @@
   :in-order-to ((test-op (test-op "ui-backend-iup/tests"))))
 
 (defsystem "ui-backend-iup/layout"
-  :version "0.7.0"
+  :version "0.7.1"
   :description "The constrained container of ui-layout in native widgets: load it to have it"
   :author "Nikolai Matiushev"
   :license "MIT"

@@ -509,7 +509,8 @@ its progress bar has no form for an unknown length."
   (in-window (ui:button "More" :key "more")
              (and (getf model :open t)
                   (ui:popover (list (ui:text-input "q" :key "q"))
-                              :anchor "more" :dismiss (getf model :dismiss :any)
+                              :anchor (getf model :anchor "more")
+                              :dismiss (getf model :dismiss :any)
                               :on-close :closed :key "pop"))))
 
 (deftest a-popover-is-at-its-anchor
@@ -523,6 +524,16 @@ its progress bar has no form for an unknown length."
         (ok (<= (second anchor) (second popover) (+ (second anchor) 60)) "below it")))
     (tell run '(:open nil))
     (ok (null (native run '("w" "pop"))))))
+
+(deftest a-popover-without-an-anchor
+  (with-iup-run (run (viewer 'popover-view :anchor nil :open nil)
+                     :backend (make-backend :show :inactive))
+    (pump run 0.3)                      ; the window is where GTK leaves it
+    (tell run '(:open t))
+    (flet ((place (path part)
+             (mapcar #'parse-integer (split (attr run path "SCREENPOSITION" part) #\,))))
+      (ok (equal (place '("w") :viewport) (place '("w" "pop") :control))
+          "at the corner of what the window holds, not over its title"))))
 
 (deftest what-dismisses-a-popover
   (flet ((messages-with (dismiss)

@@ -156,7 +156,10 @@ sibling its :ANCHOR names, else its parent."
                            while above
                            when (mount-part above :outer) return above))))
     (when anchor
-      (values (mount-part anchor :outer) (dialog-shape-p (mount-shape anchor))))))
+      (if (dialog-shape-p (mount-shape anchor))
+          ;; what the dialog holds: its own corner is the one of its title
+          (values (or (mount-part anchor :viewport) (mount-part anchor :outer)) t)
+          (values (mount-part anchor :outer) nil)))))
 
 (defun popover-place (backend mount)
   "Where the popover at MOUNT goes -> x and y: under its anchor, over it when there is no room,
