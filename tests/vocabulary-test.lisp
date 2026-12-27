@@ -249,6 +249,47 @@ its progress bar has no form for an unknown length."
       (ok (< (second (place "left")) (second (place "right"))) "one above the other")
       (ok (= 700 (int-attr run '("w" "panes") "VALUE"))))))
 
+(defun window-colors (ih)
+  "The colors, as (r g b), that the window of IH holds (Windows)."
+  (cffi:load-foreign-library "user32.dll")
+  (cffi:load-foreign-library "gdi32.dll")
+  (flet ((call (name) (cffi:foreign-symbol-pointer name)))
+    (let* ((window (cl-stack-iup:iup-attribute-pointer ih "WID"))
+           (dc (cffi:foreign-funcall-pointer (call "GetDC") () :pointer window :pointer))
+           (colors '()))
+      (unwind-protect
+           (destructuring-bind (width height)
+               (mapcar #'parse-integer (split (iup:iup-get-attribute ih "RASTERSIZE") #\x))
+             (dotimes (y height colors)
+               (dotimes (x width)
+                 (let ((color (cffi:foreign-funcall-pointer (call "GetPixel") () :pointer dc
+                                                                                 :int x :int y :uint32)))
+                   (pushnew (loop for shift in '(0 -8 -16) collect (logand #xFF (ash color shift)))
+                            colors :test #'equal)))))
+        (cffi:foreign-funcall-pointer (call "ReleaseDC") () :pointer window :pointer dc :int)))))
+
+(defun lists-view (model)
+  (flet ((lines (key)
+           (ui:listbox (loop for i below 8 collect (ui:option "AAAAAAAA" :key i)) :key key)))
+    (list (ui:window (list (ui:split (list (lines "left") (lines "right"))
+                                     :position (getf model :at 30) :on-change :at :key "panes"))
+                     :width 600 :height 200 :key "w"))))
+
+(deftest the-bar-of-a-split-keeps-no-old-pixels
+  (with-iup-run (run (viewer 'lists-view) :backend (make-backend :show :inactive))
+    (if (not (on-windows-p))
+        (skip "reads the pixels of a Win32 window")
+        (let* ((panes (native run '("w" "panes")))
+               (bar (iup:iup-get-child panes 0))
+               (color (mapcar #'parse-integer (split (attr run '("w") "BGCOLOR") #\Space))))
+          (flet ((clean-p () (pump run 0.3) (equal (list color) (window-colors bar))))
+            (ok (clean-p) "the bar has the color of the window")
+            (tell run '(:at 60))
+            (ok (clean-p) "after the program moved it")
+            (set-native run '("w" "panes") "VALUE" "450")
+            (fire panes "VALUECHANGED_CB")
+            (ok (clean-p) "after a person moved it"))))))
+
 ;;; ---- a list box ----
 
 (defun files-view (model)

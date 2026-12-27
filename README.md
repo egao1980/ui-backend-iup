@@ -2,7 +2,7 @@
 
 `ui-protocol` backend that shows a program in native widgets through IUP 4 (`cl-stack-iup`): Win32 on Windows, Cocoa on macOS, GTK 3 on Linux. Slice U2 of [ui.md](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md).
 
-Needs `ui-protocol` 0.23.0 and `cl-stack-iup` 4.0.0.6. Loading the system loads the IUP library; no `load-*` call is needed.
+Needs `ui-protocol` 0.23.0 and `cl-stack-iup` 4.0.0.8. Loading the system loads the IUP library; no `load-*` call is needed.
 
 ## Example
 
@@ -104,7 +104,7 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 | `item-list` | `vbox` | an `hbox` per child: a `label` with `1.` or a bullet, and the child |
 | `toolbar`, `status-bar` | `hbox` | a vertical toolbar is a `vbox` |
 | `scroll` | `scrollbox` | `:container` a box in it; asks for the room of its content, up to 200 pixels the way it scrolls, and takes what its parent has |
-| `split` | `split` | two panes; `:position` 1 to 99; a new `:direction` makes a new split and moves the panes' children |
+| `split` | `split` | two panes with a bar of 5 pixels in the window's color; `:position` 1 to 99; a new `:direction` makes a new split and moves the panes' children |
 | `slider` | `val` | the value is the nearest `:step` from `:min`; the same type as they are |
 | `switch` | `toggle` | with the look of a switch (on Windows since 0.7.3, a checkbox before) |
 | `radio-group` | `radio` | `:container` a `vbox` of `toggle`s, the first one hidden: it is on when the program has no value |
