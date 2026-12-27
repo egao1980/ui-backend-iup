@@ -40,6 +40,10 @@ there pump messages (IupShow), and a posted one must wait for the op to return."
    (repost :initform nil :accessor backend-repost)
    (woken :initform nil :accessor backend-woken
           :documentation "True once a posted call ran; BACKEND-WAIT clears and reads it.")
+   (heard-on :initform nil :accessor backend-heard-on
+             :documentation "The thread the last posted message came to.")
+   (lock-loop :initform nil :accessor backend-lock-loop
+              :documentation "IUP's global LOCKLOOP as BACKEND-START found it.")
    (asking :initform nil :accessor backend-asking)
    (mounts :initform (make-hash-table) :reader backend-mounts
            :documentation "handle -> mount.")

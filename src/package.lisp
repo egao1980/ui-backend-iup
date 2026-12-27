@@ -25,4 +25,5 @@
    #:iup-call-error-function
    #:iup-unmaskable-secret
    #:iup-unmaskable-secret-class
-   #:iup-work-areas))
+   #:iup-work-areas
+   #:iup-wrong-thread))

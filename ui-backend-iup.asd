@@ -1,5 +1,5 @@
 (defsystem "ui-backend-iup"
-  :version "0.4.1"
+  :version "0.4.2"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -43,6 +43,7 @@
                (:file "events-test")
                (:file "perform-test")
                (:file "loop-test")
+               (:file "thread-test")
                (:file "dialogs-test")
                (:file "errors-test")
                (:file "secret-test")

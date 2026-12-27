@@ -24,3 +24,12 @@
                      (iup-unmaskable-secret-class condition))))
   (:documentation "A secret node of a class IUP can only show in clear. It is not
 shown at all."))
+
+(define-condition iup-wrong-thread (ui:ui-error) ()
+  (:report (lambda (condition stream)
+             (declare (ignore condition))
+             (format stream "ui-backend-iup: another thread of this process has IUP open, and IUP ~
+                             serves one thread at a time. Start the run on that thread, or close ~
+                             IUP there first (the restart RETRY starts again).")))
+  (:documentation "0.4.2: BACKEND-START on a thread IUP does not serve: another one opened
+it and has not closed it. The run did not start. Restart: CL-STACK-IUP:RETRY."))

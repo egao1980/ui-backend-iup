@@ -6,7 +6,35 @@
 
 (defstruct timer element thunk)
 
-(defmethod ui:backend-start ((backend iup-backend) run)
+(defun drop-old-quit ()
+  "Forget a request to end the loop that nothing waits for any more. IUP makes one when the
+last window goes away or IupExitLoop is called, also while no loop runs. On Windows it is a
+flag of the process and a WM_QUIT for the thread. A loop that finds the message ends at
+once; one on another thread cannot be ended, as IUP asks no second time while the flag is
+set. A run leaves none (LOCKLOOP), other code may. The message sent here is taken by
+IupFlush, which clears the flag. Inside a loop of the caller's the request may be meant for
+that one and stays."
+  #+(or win32 windows)
+  (when (zerop (iup:iup-main-loop-level))
+    (cffi:foreign-funcall "PostQuitMessage" :int 0 :void)
+    (iup:iup-flush)))
+
+(defparameter *hear-seconds* 2
+  "How long a backend waits for its own message when IUP was open before it.")
+
+(defun serves-this-thread-p (backend)
+  "True when a message posted to BACKEND comes to the calling thread, its UI thread."
+  (setf (backend-heard-on backend) nil)
+  (post-message backend)
+  (loop with deadline = (+ (now) *hear-seconds*)
+        until (or (backend-heard-on backend) (>= (now) deadline))
+        do (iup:iup-loop-step)
+           (sleep 0.005))
+  (eq (backend-heard-on backend) (backend-thread backend)))
+
+(defun start-here (backend run)
+  "Start BACKEND on the calling thread -> true; NIL, with nothing started, when IUP is open
+on another one."
   (bt:with-lock-held (*started-lock*)
     (when *started*
       (error 'ui:ui-error
@@ -23,13 +51,26 @@
              (setf (backend-quit-requested backend) nil
                    (backend-posts backend) '()))
            (binding:with-iup-float-traps
-             (let ((element (create-element "user")))
-               (register-callbacks backend :message element :message)
-               (bt:with-lock-held ((backend-lock backend))
-                 (setf (backend-message-element backend) element))))
-           (setf ready t))
+               (setf (backend-lock-loop backend) (iup:iup-get-global "LOCKLOOP"))
+               (let ((element (create-element "user")))
+                 (register-callbacks backend :message element :message)
+                 (bt:with-lock-held ((backend-lock backend))
+                   (setf (backend-message-element backend) element))
+                 ;; the program ends its run, not IUP when the last window goes away
+                 (iup:iup-set-str-global "LOCKLOOP" "YES"))
+             (when (or (backend-opened backend) (serves-this-thread-p backend))
+               (drop-old-quit)
+               (setf ready t))))
       (unless ready
-        (ui:backend-stop backend))))
+        (ui:backend-stop backend)))
+    ready))
+
+(defmethod ui:backend-start ((backend iup-backend) run)
+  ;; what was made is gone when the condition is signalled: a handler may close IUP
+  (loop until (start-here backend run)
+        do (restart-case (error 'iup-wrong-thread)
+             (binding:retry ()
+               :report "Start again, once IUP is closed on the other thread.")))
   backend)
 
 (defun root-mounts (backend)
@@ -59,7 +100,8 @@ was never mounted."
                             (shiftf (backend-message-element backend) nil))))
              (when element
                (unregister-element backend element)
-               (iup:iup-destroy element))))
+               (iup:iup-destroy element)
+               (iup:iup-set-str-global "LOCKLOOP" (or (backend-lock-loop backend) "NO")))))
       (unwind-protect
            (when (backend-opened backend)
              (binding:close-iup))
@@ -176,7 +218,10 @@ commits and steps are never re-entered."
 
 (defun on-post-message (backend subject element)
   (declare (ignore subject element))
-  (drain backend)
+  (setf (backend-heard-on backend) (bt:current-thread))
+  ;; on another thread this can only be the message of SERVES-THIS-THREAD-P
+  (when (eq (backend-heard-on backend) (backend-thread backend))
+    (drain backend))
   ;; IUP_CLOSE ends IupMainLoop after this callback
   (if (and (backend-in-loop backend) (quit-requested-p backend))
       :close
