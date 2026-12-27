@@ -62,14 +62,20 @@ redraw."
   (ui:ui-send message run)
   (pump run))
 
+(defun settle (run)
+  "Serve RUN until the focus is where it stays: on GTK it comes to another window later."
+  (loop repeat 30 do (pump run) (sleep 0.01)))
+
 (deftest another-question-begins-at-the-first-button
   (with-iup-run (run (asker) :backend (make-backend :show t))
-    (ok (pump-until run (lambda () (equal "No" (chosen run)))) "the first question does")
+    (settle run)
+    (ok (equal "No" (chosen run)) "the first question does")
     (dolist (words '("another question" "the same words"))
       (choose run 1)
       (ok (equal "Yes" (chosen run)))
       (send run :set :status words)
       (send run :set :status nil)
+      (settle run)
       (ok (equal "Yes" (chosen run)) "what changes beside the question leaves the choice")
       (send run :next)
       (ok (equal "No" (chosen run)) words))
@@ -93,15 +99,19 @@ redraw."
 
 (deftest a-question-takes-no-focus-from-another-place
   (with-iup-run (run (asker) :backend (make-backend :show t))
+    (settle run)
     (let ((field (native run '("main" "field"))))
       (flet ((come-back (how back)
                (testing how
                  (choose run 1)
+                 (settle run)
                  (iup:iup-set-focus field)
+                 (settle run)
                  (send run :set :question how)
+                 (settle run)
                  (ok (same-element-p field (iup:iup-get-focus)))
                  (funcall back)
-                 (pump run)
+                 (settle run)
                  (ok (equal "No" (chosen run)) "the choice for the old question is gone"))))
         (come-back "the program gives the alert the focus"
                    (lambda ()
