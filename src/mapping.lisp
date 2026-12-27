@@ -806,7 +806,7 @@ PRESENT = HOW: bring it up the first time, keep its layout later."))
              ;; SHOW NIL maps and never shows
              (when show
                (checked-status (iup:iup-show dialog) "IupShow")
-               (keep-on-screen dialog (work-area-of backend dialog) t t)))
+               (keep-on-screen mount (work-area-of backend dialog) t t)))
            (setf (mount-note mount :presented) t)))))
 
 (defmethod present (backend (how (eql :tray)) mount)

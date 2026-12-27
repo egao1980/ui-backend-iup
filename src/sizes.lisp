@@ -67,41 +67,61 @@ when it is more than the one kept before."
       (setf (mount-note mount :content-size) (cons width height))
       (values (> width old-width) (> height old-height)))))
 
+(defun dialog-size (mount)
+  "The outer width and height of the dialog of MOUNT, as last asked for: GTK resizes a
+window later, and RASTERSIZE reads the old size until then."
+  (multiple-value-bind (width height)
+      (size-attribute (mount-part mount :control) "RASTERSIZE")
+    (destructuring-bind (&optional asked before) (mount-note mount :asked-size)
+      (cond ((and asked (equal before (cons width height)))
+             (values (car asked) (cdr asked)))
+            (t
+             (setf (mount-note mount :asked-size) '())
+             (values width height))))))
+
+(defun resize-dialog (mount width height)
+  (let ((dialog (mount-part mount :control)))
+    (setf (mount-note mount :asked-size)
+          (list (cons width height) (multiple-value-call #'cons (size-attribute dialog "RASTERSIZE"))))
+    (set-attribute dialog "RASTERSIZE" (size-text width height))
+    (iup:iup-refresh dialog)))
+
+(defun frame-size (dialog)
+  "What the borders, the title and the menu bar of DIALOG add to the width and the height."
+  (multiple-value-bind (width height) (size-attribute dialog "RASTERSIZE")
+    (multiple-value-bind (client-width client-height) (size-attribute dialog "CLIENTSIZE")
+      (values (- width client-width) (- height client-height)))))
+
 (defun enlarge-dialog (mount area wider higher &key fresh)
   "Give the dialog of MOUNT the room its content needs, up to AREA -> true when its size
 changed. WIDER, HIGHER: the directions it may grow in. FRESH: it was not shown yet, so in
 these directions it may get smaller too."
-  (let ((dialog (mount-part mount :control))
-        (bar (integer-attribute (cffi:null-pointer) "SCROLLBARSIZE")))
-    (multiple-value-bind (outer-width outer-height) (size-attribute dialog "RASTERSIZE")
-      (multiple-value-bind (client-width client-height) (size-attribute dialog "CLIENTSIZE")
+  (let ((bar (integer-attribute (cffi:null-pointer) "SCROLLBARSIZE")))
+    (multiple-value-bind (outer-width outer-height) (dialog-size mount)
+      (multiple-value-bind (frame-width frame-height) (frame-size (mount-part mount :control))
         (multiple-value-bind (content-width content-height) (content-size mount)
-          (let ((frame-width (- outer-width client-width))
-                (frame-height (- outer-height client-height)))
-            (flet ((fit (now needed frame limit)
-                     (let* ((all (+ needed frame))
-                            ;; a scrollbox does not scroll by less than a scrollbar's width
-                            (room (cond ((<= all limit) all)
-                                        (t (min limit (- all bar))))))
-                       (max (if fresh (min now room) now) room))))
-              (destructuring-bind (limit-width limit-height) (cddr area)
-                (let* ((width (if wider
-                                  (fit outer-width content-width frame-width limit-width)
-                                  outer-width))
-                       (height (if higher
-                                   (fit outer-height content-height frame-height limit-height)
-                                   outer-height))
-                       (down (< (- height frame-height) content-height))
-                       (across (< (- width frame-width) content-width)))
-                  ;; the scrollbar of one direction takes its room from the other
-                  (when (and down (not across) (or wider (not fresh)))
-                    (setf width (fit width (+ content-width bar) frame-width limit-width)))
-                  (when (and across (not down) (or higher (not fresh)))
-                    (setf height (fit height (+ content-height bar) frame-height limit-height)))
-                  (unless (and (= width outer-width) (= height outer-height))
-                    (set-attribute dialog "RASTERSIZE" (size-text width height))
-                    (iup:iup-refresh dialog)
-                    t))))))))))
+          (flet ((fit (now needed frame limit)
+                   (let* ((all (+ needed frame))
+                          ;; a scrollbox does not scroll by less than a scrollbar's width
+                          (room (if (<= all limit) all (min limit (- all bar)))))
+                     (max (if fresh (min now room) now) room))))
+            (destructuring-bind (limit-width limit-height) (cddr area)
+              (let* ((width (if wider
+                                (fit outer-width content-width frame-width limit-width)
+                                outer-width))
+                     (height (if higher
+                                 (fit outer-height content-height frame-height limit-height)
+                                 outer-height))
+                     (down (< (- height frame-height) content-height))
+                     (across (< (- width frame-width) content-width)))
+                ;; the scrollbar of one direction takes its room from the other
+                (when (and down (not across) (or wider (not fresh)))
+                  (setf width (fit width (+ content-width bar) frame-width limit-width)))
+                (when (and across (not down) (or higher (not fresh)))
+                  (setf height (fit height (+ content-height bar) frame-height limit-height)))
+                (unless (and (= width outer-width) (= height outer-height))
+                  (resize-dialog mount width height)
+                  t)))))))))
 
 ;;; ---- Place ----
 
@@ -115,20 +135,21 @@ these directions it may get smaller too."
             for value in before
             do (set-attribute dialog name value)))))
 
-(defun keep-on-screen (dialog area across down)
-  "Move the shown DIALOG into AREA, ACROSS or DOWN or both, no further than needed. One that
-is larger than AREA keeps its top left corner in it."
-  (when (yes-p (attribute dialog "VISIBLE"))
-    (multiple-value-bind (width height) (size-attribute dialog "RASTERSIZE")
-      (destructuring-bind (left top area-width area-height) area
-        (flet ((place (now size from room)
-                 (max from (min now (- (+ from room) size)))))
-          (let* ((x (integer-attribute dialog "X"))
-                 (y (integer-attribute dialog "Y"))
-                 (new-x (if across (place x width left area-width) x))
-                 (new-y (if down (place y height top area-height) y)))
-            (unless (and (= x new-x) (= y new-y))
-              (move-dialog dialog new-x new-y))))))))
+(defun keep-on-screen (mount area across down)
+  "Move the dialog of MOUNT, when it is shown, into AREA, ACROSS or DOWN or both, no
+further than needed. One that is larger than AREA keeps its top left corner in it."
+  (let ((dialog (mount-part mount :control)))
+    (when (yes-p (attribute dialog "VISIBLE"))
+      (multiple-value-bind (width height) (dialog-size mount)
+        (destructuring-bind (left top area-width area-height) area
+          (flet ((place (now size from room)
+                   (max from (min now (- (+ from room) size)))))
+            (let* ((x (integer-attribute dialog "X"))
+                   (y (integer-attribute dialog "Y"))
+                   (new-x (if across (place x width left area-width) x))
+                   (new-y (if down (place y height top area-height) y)))
+              (unless (and (= x new-x) (= y new-y))
+                (move-dialog dialog new-x new-y)))))))))
 
 ;;; ---- Both, at commit ----
 
@@ -152,12 +173,11 @@ chose stays while the content's natural size does not grow."
     (unless (or (yes-p (attribute dialog "MAXIMIZED")) (yes-p (attribute dialog "MINIMIZED")))
       (multiple-value-bind (wider higher) (note-content-size mount)
         (when (or wider higher)
-          (multiple-value-bind (width height) (size-attribute dialog "RASTERSIZE")
+          (multiple-value-bind (width height) (dialog-size mount)
             (let ((area (work-area-of backend dialog)))
               (when (enlarge-dialog mount area wider higher)
-                (multiple-value-bind (new-width new-height) (size-attribute dialog "RASTERSIZE")
-                  (keep-on-screen dialog area
-                                  (> new-width width) (> new-height height)))))))))))
+                (multiple-value-bind (new-width new-height) (dialog-size mount)
+                  (keep-on-screen mount area (> new-width width) (> new-height height)))))))))))
 
 ;;; ---- The control with the focus ----
 
@@ -167,31 +187,45 @@ chose stays while the content's natural size does not grow."
         while above
         thereis (mount-part above :viewport)))
 
+(defun place-in-content (control)
+  "The x and y of CONTROL in what the scrollbox above it holds, as IUP laid it out: the
+platform may move a control on the screen later than that."
+  (multiple-value-bind (x y) (size-attribute control "POSITION")
+    (loop for element = control then above
+          for above = (iup:iup-get-parent element)
+          for class = (iup:iup-get-class-name above)
+          do (flet ((add (sign from name)
+                      (multiple-value-bind (dx dy) (size-attribute from name)
+                        (incf x (* sign dx))
+                        (incf y (* sign dy)))))
+               (cond ((string-equal class "scrollbox")
+                      ;; its child sits at minus the scroll position
+                      (add -1 element "POSITION")
+                      (return (values x y)))
+                     ((member class '("frame" "tabs") :test #'string-equal)
+                      ;; what is in these is placed from their own corner
+                      (add 1 above "POSITION")
+                      (add 1 above "CLIENTOFFSET")))))))
+
 (defun reveal (mount)
   "Scroll the control of MOUNT, with its label, into view; nothing moves when it shows."
   (let ((viewport (viewport-above mount))
-        (control (mount-part mount :control)))
+        (control (mount-part mount :control))
+        (label (mount-part mount :label)))
     (when (and viewport (mapped-p control))
-      (multiple-value-bind (left top) (size-attribute viewport "SCREENPOSITION")
-        (multiple-value-bind (x y) (size-attribute control "SCREENPOSITION")
-          (multiple-value-bind (width height) (size-attribute control "RASTERSIZE")
-            (let* ((label (mount-part mount :label))
-                   (label-y (if label (nth-value 1 (size-attribute label "SCREENPOSITION")) y))
+      (multiple-value-bind (x y) (place-in-content control)
+        (multiple-value-bind (width height) (size-attribute control "RASTERSIZE")
+          (flet ((scrolled (at from to room)
+                   (cond ((or (< from at) (> (- to from) room)) from)
+                         ((> to (+ at room)) (- to room))
+                         (t at))))
+            (let* ((top (if label (min y (nth-value 1 (place-in-content label))) y))
                    (at-x (integer-attribute viewport "POSX"))
-                   (at-y (integer-attribute viewport "POSY")))
-              (flet ((scrolled (at from size room)
-                       ;; FROM: where it begins now, counted from the edge of the view
-                       (cond ((or (minusp from) (> size room)) (+ at from))
-                             ((> (+ from size) room) (+ at (- (+ from size) room)))
-                             (t at))))
-                (let* ((from-y (- (min y label-y) top))
-                       (new-x (scrolled at-x (- x left) width
-                                        (integer-attribute viewport "DX")))
-                       (new-y (scrolled at-y from-y (- (+ y height) top from-y)
-                                        (integer-attribute viewport "DY"))))
-                  (unless (and (= new-x at-x) (= new-y at-y))
-                    (set-attribute viewport "SCROLLTO"
-                                   (format nil "~D,~D" (max 0 new-x) (max 0 new-y)))))))))))))
+                   (at-y (integer-attribute viewport "POSY"))
+                   (new-x (scrolled at-x x (+ x width) (integer-attribute viewport "DX")))
+                   (new-y (scrolled at-y top (+ y height) (integer-attribute viewport "DY"))))
+              (unless (and (= new-x at-x) (= new-y at-y))
+                (set-attribute viewport "SCROLLTO" (format nil "~D,~D" new-x new-y))))))))))
 
 (defun pointer-over-p (element)
   (multiple-value-bind (x y) (size-attribute (cffi:null-pointer) "CURSORPOS")

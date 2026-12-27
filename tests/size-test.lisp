@@ -139,7 +139,8 @@
                    (iup:iup-get-int2 element "SCREENPOSITION")))))
     (destructuring-bind ((x y) (left top)) (list (box key-path :control) (box '("w") :viewport))
       (destructuring-bind (width height) (size-of run key-path)
-        (inside-p (list x y (+ x width) (+ y height))
+        ;; the position is the inside's, the size has the border too: up to 4 pixels
+        (inside-p (list x y (+ x width -4) (+ y height -4))
                   (list left top (int-attr run '("w") "DX" :viewport)
                         (int-attr run '("w") "DY" :viewport)))))))
 
@@ -169,11 +170,21 @@
     (ok (scrolls-p run :down))
     (ok (scrolls-p run :across))))
 
+(defun move-window (run x y)
+  (cl-stack-iup:with-iup-float-traps (iup:iup-show-xy (native run '("w")) x y))
+  (pump run))
+
+(defun scroll-to-bottom (run)
+  (cl-stack-iup:with-iup-float-traps
+      (iup:iup-set-str-attribute (native run '("w") :viewport) "SCROLLTO" "BOTTOM"))
+  (pump run))
+
 (deftest what-does-not-fit-is-reached-by-scrolling
-  (with-iup-run (run (page :fields 30) :backend (small-screen (list +small+)))
+  (with-iup-run (run (page :fields 30) :backend (small-screen (list +small+) :show :inactive))
+    (move-window run 0 0)
     (ok (in-view-p run '("w" "f1")))
     (ng (in-view-p run '("w" "f30")))
-    (iup:iup-set-str-attribute (native run '("w") :viewport) "SCROLLTO" "BOTTOM")
+    (scroll-to-bottom run)
     (ok (in-view-p run '("w" "f30")) "at the end of the scrollbar")
     (ng (in-view-p run '("w" "f1")))
     (send-step run '(:fields 31))
@@ -183,11 +194,14 @@
 
 (deftest-parametrize a-little-too-high-is-reached-too ((missing) (1) (8) (16) (17) (30))
   "IUP's scrollbox ignores a scroll position when less than a scrollbar's width is hidden."
-  (let ((full (with-iup-run (run (page :fields 12)) (second (size-of run '("w"))))))
+  (let ((full (with-iup-run (run (page :fields 12))
+                (second (size-of run '("w"))))))
     (with-iup-run (run (page :fields 12)
-                       :backend (small-screen (list (list 0 0 500 (- full missing)))))
+                       :backend (small-screen (list (list 0 0 500 (- full missing)))
+                                              :show :inactive))
+      (move-window run 0 0)
       (ok (<= (second (size-of run '("w"))) (- full missing)))
-      (iup:iup-set-str-attribute (native run '("w") :viewport) "SCROLLTO" "BOTTOM")
+      (scroll-to-bottom run)
       (ok (in-view-p run '("w" "f12"))))))
 
 (defun wheel (run key-path clicks)
@@ -216,9 +230,26 @@
           (ok (< (int-attr run '("w") "POSY" :viewport) y) "and back")))
       (skip "the wheel is turned with a Windows message")))
 
+(defun nested-view (model)
+  (declare (ignore model))
+  (flet ((input (key) (ui:text-input key :key key :label key))
+         (filler (key) (ui:textarea key :key key :rows 20)))
+    (list (ui:window
+           (list (filler "top")
+                 (ui:card (list (ui:text "in a card") (input "card")) :key "c" :title "Card")
+                 (filler "middle")
+                 (ui:details "More" (list (input "details")) :key "d" :open t)
+                 (filler "low")
+                 (ui:tabs '(("one" . "One")) :active "one" :key "t" :content (input "tab"))
+                 (filler "end"))
+           :key "w" :title "Nested"))))
+
 (deftest the-focused-field-is-in-view
-  (with-iup-run (run (page :fields 30) :backend (small-screen (list +small+)))
-    (flet ((focus (key) (fire (native run (list "w" key)) "GETFOCUS_CB")))
+  (with-iup-run (run (page :fields 30) :backend (small-screen (list +small+) :show :inactive))
+    (move-window run 0 0)
+    (flet ((focus (key)
+             (fire (native run (list "w" key)) "GETFOCUS_CB")
+             (pump run)))
       (focus "f30")
       (ok (in-view-p run '("w" "f30")) "the Tab key reached a field below")
       (let ((y (int-attr run '("w") "POSY" :viewport)))
@@ -229,6 +260,15 @@
     (ui:backend-focus (ui:ui-run-backend run) (ui:ui-handle run '("w" "f20")))
     (pump run)
     (ok (in-view-p run '("w" "f20")) "the program moved the focus")))
+
+(deftest a-focused-field-inside-a-container-is-in-view
+  (with-iup-run (run (make-instance 'recorder :view 'nested-view)
+                     :backend (small-screen (list +small+) :show :inactive))
+    (move-window run 0 0)
+    (dolist (path '(("w" "c" "card") ("w" "d" "details") ("w" "t" "tab") ("w" "c" "card")))
+      (ui:backend-focus (ui:ui-run-backend run) (ui:ui-handle run path))
+      (pump run)
+      (ok (in-view-p run path) (format nil "~{~A~^ / ~}" path)))))
 
 (deftest a-size-that-was-chosen-stays
   (testing "the program's"
@@ -252,17 +292,14 @@
   (with-iup-run (run (page) :backend (small-screen '((0 0 500 400) (500 0 480 600)) :show :inactive))
     (pump run)
     (ok (equal "YES" (attr run '("w") "VISIBLE")))
-    (flet ((move (x y)
-             (cl-stack-iup:with-iup-float-traps (iup:iup-show-xy (native run '("w")) x y))
-             (pump run)))
-      (move 100 300)
-      (send-step run '(:fields 4))
-      (ok (inside-p (edges run) '(0 0 500 400)) "growth at the lower edge moves the window up")
-      (ok (= 100 (first (edges run))) "and only up")
-      (move 700 100)
-      (send-step run '(:fields 40))
-      (ok (inside-p (edges run) '(500 0 480 600)) "the monitor the window is on counts")
-      (ok (= 600 (second (size-of run '("w"))))))))
+    (move-window run 100 300)
+    (send-step run '(:fields 4))
+    (ok (inside-p (edges run) '(0 0 500 400)) "growth at the lower edge moves the window up")
+    (ok (= 100 (first (edges run))) "and only up")
+    (move-window run 700 100)
+    (send-step run '(:fields 40))
+    (ok (inside-p (edges run) '(500 0 480 600)) "the monitor the window is on counts")
+    (ok (= 600 (second (size-of run '("w")))))))
 
 (deftest a-shown-window-opens-on-screen
   (with-iup-run (run (page :width 300 :height 3000) :backend (small-screen (list +small+) :show :inactive))
