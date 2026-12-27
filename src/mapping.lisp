@@ -362,6 +362,28 @@ hide goes: its text is on the screen; the first one's class is signalled after a
     (when label
       (set-attribute (mount-part mount :control) "TIP" (text-of label)))))
 
+;;; :READ-ONLY (ui-protocol#92). A text has READONLY. A toggle, a list and a datepick
+;;; have nothing like it, and an inactive one takes no focus: they keep their look,
+;;; and ON-VALUE-CHANGED puts back what they held (HOLD-VALUE) and reports nothing.
+
+(defmethod write-prop (backend mount kind (prop (eql :read-only)) value)
+  (declare (ignore backend))
+  (when (member kind '(:text-input :textarea :number-input))
+    (set-attribute (mount-part mount :control) "READONLY" (yes-no value))))
+
+(defun hold-value (mount)
+  "Remember what the control of the read-only node at MOUNT holds, as the program has
+written it."
+  (when (mount-prop mount :read-only)
+    (setf (mount-note mount :held) (attribute (mount-part mount :control) "VALUE"))))
+
+(defun put-back (mount)
+  "Show what HOLD-VALUE remembered."
+  (let ((held (mount-note mount :held)))
+    (when held
+      (with-echo-mark (mount)
+        (set-attribute (mount-part mount :control) "VALUE" held)))))
+
 ;;; window
 
 (defun size-text (width height)

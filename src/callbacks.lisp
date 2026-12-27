@@ -186,7 +186,9 @@ name as an upper-case keyword, then the value."
 
 (defun on-value-changed (backend mount element)
   (declare (ignore element))
-  (dispatch backend mount :change (native-value mount)))
+  (if (mount-prop mount :read-only)
+      (put-back mount)
+      (dispatch backend mount :change (native-value mount))))
 
 (defparameter *return-key* 13
   "The key code K_ANY gets for Return (iupkey.h is not bound).")

@@ -111,6 +111,10 @@ A table shows the rows the program gives it. Clicking a sortable column header s
 - Every other text (titles, labels, cells, pairs, tabs, buttons, menus, a tray's tooltip) is shown as `********`, whatever its length.
 - A `checkbox` still shows on or off: IUP has no mark for it.
 
+## Read-only fields
+
+`:read-only t` on an input (0.3.0): a person can focus it and copy, not change it. A text gets `READONLY`. IUP has nothing like it for a toggle, a list and a datepick: they look as before, and a change a person makes is put back and sends no event. The program changes the field as usual.
+
 ## Threads
 
 IUP runs on one thread: the thread that calls `run-ui` (or `ui-run-start`) is the UI thread, and every op, callback and `iup-native-handle` call belongs to it. On macOS that must be the process's main thread (`backend-requires-main-thread-p` is true there); `run-ui` moves there by itself when it can.
