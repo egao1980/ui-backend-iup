@@ -97,7 +97,8 @@ with the element that holds them."
 
 (defun yes-p (value) "True when VALUE is IUP's YES." (equalp value "YES"))
 
-(defun on-off (value) (if value "ON" "OFF"))
+(defun on-off (value)
+  (case value ((nil) "OFF") (:mixed "NOTDEF") (t "ON")))
 
 (defun size-text (width height)
   (and (or width height)
@@ -124,6 +125,10 @@ with the element that holds them."
 (defun number-text (value)
   "An integer attribute; NIL leaves the attribute unset."
   (and value (princ-to-string value)))
+
+(defun split-value (position)
+  "The position of a split, 1 to 99, as IUP has it; none: where the panes ask for it."
+  (if position (princ-to-string (* 10 position)) :skip))
 
 (defparameter *default-rows* 3 "The rows a textarea shows when the program names none.")
 

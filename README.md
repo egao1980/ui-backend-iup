@@ -2,7 +2,7 @@
 
 `ui-protocol` backend that shows a program in native widgets through IUP 4 (`cl-stack-iup`): Win32 on Windows, Cocoa on macOS, GTK 3 on Linux. Slice U2 of [ui.md](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md).
 
-Needs `ui-protocol` 0.23.0 and `cl-stack-iup` 4.0.0.3. Loading the system loads the IUP library; no `load-*` call is needed.
+Needs `ui-protocol` 0.23.0 and `cl-stack-iup` 4.0.0.5. Loading the system loads the IUP library; no `load-*` call is needed.
 
 ## Example
 
@@ -45,10 +45,12 @@ Package `ui-backend-iup`.
 | `iup-backend` | The backend class. Initargs `:show`, `:native-dialogs`. |
 | `make-iup-backend` `&key (show t) (native-dialogs show)` | A new backend. Does not open IUP: `backend-start` does. |
 | `iup-backend-show`, `iup-backend-native-dialogs-p` | Readers of the two options. |
-| `iup-native-handle` `run key-path &key (part :control)` | The `Ihandle*` of a mounted node's part: `:control`, `:outer`, `:container`, `:label`, or `:viewport` (the scrollbox of a window, a dialog or an alert). `NIL` when no node is there or it has no such part. UI thread only (`ui-wrong-thread` otherwise). |
+| `iup-native-handle` `run key-path &key (part :control)` | The `Ihandle*` of a mounted node's part: `:control`, `:outer`, `:container`, `:label`, `:note` (the lines under a field), or `:viewport` (the scrollbox of a window, a dialog or an alert). `NIL` when no node is there or it has no such part. UI thread only (`ui-wrong-thread` otherwise). |
 | `iup-control-class` `backend node` | Generic. The IUP class of the node's `:control`, a string; `NIL` for a node the backend does not show. Specialise it on a subclass to map a class to another IUP control. |
 | `iup-work-areas` `backend` | Generic (0.4.0). The work areas of the monitors, a list of `(x y width height)` in pixels, the main monitor's first. No window grows larger than the one it is on. Specialise it on a subclass to keep windows smaller. |
 | `iup-choose-files` `backend handle` | Generic. Called for a mounted file chooser when `native-dialogs` is true; `handle` is its `filedlg`. Returns the chosen paths, `NIL` when cancelled. The default method runs `IupPopup`. |
+| `iup-open-url` `backend url` | Generic (0.7.0). Called when a person clicks a `link` with an `http`, `https` or `mailto` address. The default method runs `IupHelp` when windows are shown. |
+| `iup-popup-menu` `backend menu x y` | Generic (0.7.0). Called for a context menu a person asked for: `menu` is its `Ihandle*`, `x` and `y` the place on the screen. The default method runs `IupPopup` when windows are shown. |
 | `iup-call-error`, `iup-call-error-function` | An IUP call failed; the reader gives the C function's name. Inside an op it reaches the program as the `cause` of `ui-protocol:ui-backend-error`. |
 | `iup-wrong-thread` | A `ui-error` (0.4.2): `backend-start` on a thread while another one has IUP open (see Threads). Restart `cl-stack-iup:retry`. |
 | `iup-unmaskable-secret`, `iup-unmaskable-secret-class` | A secret node of a class IUP can only show in clear (see Secrets); the reader gives the node class. Also a `cause` of `ui-backend-error`. |
@@ -93,11 +95,60 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 | `textarea` | `text`, `MULTILINE` | same; `VISIBLELINES` is `rows`, 3 when the program gives none |
 | `date-input` | `datepick` | same |
 | `select-input` | `list`, `DROPDOWN` | same |
-| `checkbox` | `toggle` | |
+| `checkbox` | `toggle` | `:checked :mixed` is the third state (`3STATE`); a click ends it with on and never sets it |
+| `heading` | `label` | bold; a level is a part of the text's size: 2, 3/2, 5/4, 1, 7/8, 3/4 |
+| `separator` | `label`, `SEPARATOR` | |
+| `progress` | `progressbar` | without a `:value` it is `MARQUEE` (see Limits); with a `label` as a field |
+| `image`, `icon` | `label` | `IMAGE` when IUP has an image of the name (`IupSetHandle`), else the `:alt` or the label as text |
+| `link` | `link` | see Links |
+| `item-list` | `vbox` | an `hbox` per child: a `label` with `1.` or a bullet, and the child |
+| `toolbar`, `status-bar` | `hbox` | a vertical toolbar is a `vbox` |
+| `scroll` | `scrollbox` | `:container` a box in it; asks for the room of its content, up to 200 pixels the way it scrolls, and takes what its parent has |
+| `split` | `split` | two panes; `:position` 1 to 99; a new `:direction` makes a new split and moves the panes' children |
+| `slider` | `val` | the value is the nearest `:step` from `:min`; the same type as they are |
+| `switch` | `toggle` | with the look of a switch on GTK and Cocoa; a checkbox on Windows (see Limits) |
+| `radio-group` | `radio` | `:container` a `vbox` of `toggle`s, the first one hidden: it is on when the program has no value |
+| `listbox` | `list`, `MULTIPLE` by `:selection-mode` | an `option` is a line of it, 3 to 10 lines high |
+| `combobox` | `list`, `DROPDOWN`, `EDITBOX` | an `option` is a line of it |
+| `tree` | `tree` | a `tree-item` is a node of it |
+| `popover` | `dialog` without a frame | under its `:anchor`, over it when there is no room below, inside the work area |
+| `menu` as a child of a window | `menu` | a context menu, named by the `:context-menu` of other nodes |
 
 `:enabled nil` is `ACTIVE=NO` on the control. `:visible nil` hides `:outer` and frees its room (`VISIBLE=NO`, `FLOATING=IGNORE`).
 
 `text-input`, `number-input`, `textarea` and `code-block` are as wide as their container (`EXPAND=HORIZONTAL`). A `select-input` is as wide as its widest option. A field with a `label` begins and ends where one without does.
+
+### Lists, trees and tables with a selection
+
+Since 0.7.0. The rows of a `listbox`, a `tree` and a `combobox` are lines of one control: `iup-native-handle` gives `NIL` for an `option` and a `tree-item`, and the focus of a row goes to its collection. After a commit only the lines that differ are written, so a tree keeps what is open and where it is scrolled.
+
+- **Rows that are not mounted.** When `:offset`, `:indices` and `:total` say that there are more rows, a line says how many ("… 87 more"). Choosing it sends `:range` with the next 20 and chooses nothing. A tree item with an unknown `:total` has one line "…"; opening it sends `:toggle`, and `:range 0 20` when it has no rows yet.
+- **What is chosen** keeps the order in which it was chosen, and the keys of rows that are not mounted. With `:selection-mode :none`, on a row with `:enabled nil`, and when the program has a rule that refuses it, the choice goes back.
+- `:activate` is a double click or Return; in a tree also IUP's own (`EXECUTELEAF_CB`). In a table without a selection a line that gets the focus is activated, as before; with one it is a double click.
+- A `:description` follows the label after a dash: a line has one text.
+- A combo box shows the label of its value, or what is typed. Typing sends `:search`; choosing a line sends `:change` with its key; with `:free` the text is a value too. The program filters the options.
+
+### Notes, tooltips, waiting
+
+The `:error` (in red) and the `:description` of a field stand under it, in a `label` that is its part `:note`. A `:tooltip`, else the label of `:a11y`, is the `TIP`. `:busy` shows the waiting cursor over the control and refuses nothing: that is a rule of the program.
+
+### Links
+
+A click opens an `http`, `https` or `mailto` address through the generic `iup-open-url` and then sends the program's `:on-click`. IUP itself opens nothing. An address of another kind, such as a path of a web site, is only the event, and so is every link in a secret container. With `:show nil` nothing is opened.
+
+### Context menus, popovers, drags
+
+- **Context menus** open with the right button, the menu key and Shift+F10, for the node or row there and else for the nearest one above it. The menu gets `:open` with the key path of the node; it is on screen after the program's next step. IUP tells of the right button on a label, a button, a list, a text, a tree, a toggle and a table, not on a link, a slider, a split or the empty room of a box.
+- **Popovers** close (`:close`) with Escape, and with `:dismiss :any`, the default, also when they lose the focus. A `dialog` closes with Escape too unless its `:dismiss` is `:none`; then its close button does nothing either.
+- **Drags.** A node or a row with `:drag` can be dragged to a node or a row with `:on-drop` in the same program. On a row that takes drops the position is `:on`; else its list gets `:before` and the key of the row, or `:on`. The source is named to the run (`*ui-drop-source*`), so the rules about `:drop` judge it. Nothing is dragged to or from another program. A node without a window of its own, such as a stack, takes no drops.
+- **A text of another program** dropped on a window with `:on-drop-text` goes into the editable field there, else to the program. Dropped files still come as `:drop` of the window's `:on-drop`.
+
+### Limits
+
+- On Windows a `progress` of unknown length moves only in a process with a manifest for the common controls 6. In a plain SBCL its bar is empty.
+- On Windows the `VALUE` of an IUP toggle with the look of a switch always reads off ([cl-stack-iup#14](https://github.com/egao1980/cl-stack-iup/issues/14)); so a `switch` is a checkbox there.
+- A tooltip is on the whole control, not on a row of a list.
+- Drawn widgets, and charts, wait for [#13](https://github.com/egao1980/ui-backend-iup/issues/13).
 
 ### Sizes
 
@@ -143,13 +194,14 @@ A table shows the rows the program gives it. Clicking a sortable column header s
 `:a11y (:secret t)` marks a node and everything below it (0.2.0). A node that moves below a secret container, or whose container gets the mark, changes with it.
 
 - `text-input`, `number-input`: the platform's password control (`PASSWORD=YES`, set before the element is mapped), with its caption. The program gets what is typed. A field that becomes secret later, or stops being one, gets a new control in its place and keeps its text.
-- `textarea`, `select-input`, `date-input`: refused. IUP has no password mode for them, so the op fails with `iup-unmaskable-secret` inside `ui-backend-error`; after `continue` the node has no element. One that was on screen when it became secret is taken away. When a container's mark takes several away, the condition names one of them.
+- `textarea`, `select-input`, `date-input`, and since 0.7.0 `slider`, `switch`, `radio-group`, `listbox`, `tree`, `combobox`: refused. IUP has no password mode for them, so the op fails with `iup-unmaskable-secret` inside `ui-backend-error`; after `continue` the node has no element. One that was on screen when it became secret is taken away. When a container's mark takes several away, the condition names one of them.
 - Every other text (titles, labels, cells, pairs, tabs, buttons, menus, a tray's tooltip) is shown as `********`, whatever its length.
 - A `checkbox` still shows on or off: IUP has no mark for it.
+- A `progress` shows no value, a `link` keeps no address, and an image and a tooltip are not shown. The error under a secret field is what an agent is told of it.
 
 ## Read-only fields
 
-`:read-only t` on an input (0.3.0): a person can focus it and copy, not change it. A text gets `READONLY`. IUP has nothing like it for a toggle, a list and a datepick: they look as before, and a change a person makes is put back and sends no event. The program changes the field as usual.
+`:read-only t` on an input (0.3.0): a person can focus it and copy, not change it. A text gets `READONLY`. IUP has nothing like it for a toggle, a list, a tree, a slider and a datepick: they look as before, and a change a person makes is put back and sends no event. The program changes the field as usual.
 
 ## The caret of a text field
 

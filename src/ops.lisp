@@ -4,6 +4,21 @@
 ;;; with no mount (its create failed and the run went on with CONTINUE) makes
 ;;; the op do nothing, so one failed create is one error.
 
+(defun make-elements (backend mount)
+  "The elements of the new MOUNT, with its props written."
+  (let* ((shape (mount-shape mount))
+         (kind (shape-kind shape))
+         (node (mount-node mount))
+         (control (create-element (iup-control-class backend node))))
+    (prepare-control backend shape control)
+    (build-parts backend kind mount control)
+    (connect-control backend mount)
+    (when (and (mount-secret mount) (member kind *unmaskable-kinds*))
+      (error 'iup-unmaskable-secret :class (class-name (class-of node))))
+    (write-creation-attributes mount)
+    (write-props backend mount (mount-props mount))
+    (hold-value mount)))
+
 (defmethod ui:backend-create ((backend iup-backend) handle node props)
   (with-op (backend)
     (let* ((shape (or (node-shape node) *leaf-shape*))
@@ -12,20 +27,11 @@
            (*created* '())
            (finished nil))
       (unwind-protect
-           (let ((control (create-element (iup-control-class backend node)))
-                 (kind (shape-kind shape)))
-             (prepare-control backend shape control)
-             (build-parts backend kind mount control)
-             (register-callbacks backend mount control (shape-role shape))
+           (progn
              (setf (mount-props mount) (started-props mount props)
                    (mount-secret mount) (asked-secret-p backend mount))
-             (when (mount-secret mount)
-               (cond ((member kind *unmaskable-kinds*)
-                      (error 'iup-unmaskable-secret :class (class-name (class-of node))))
-                     ((member kind *password-kinds*)
-                      (set-attribute control "PASSWORD" "YES"))))
-             (write-props backend mount (mount-props mount))
-             (hold-value mount)
+             (unless (shape-row shape)
+               (make-elements backend mount))
              (setf (gethash handle (backend-mounts backend)) mount)
              (when (mount-note mount :owned)
                (push mount (backend-fresh backend)))
@@ -111,7 +117,11 @@ parent's element goes with that element."
   (dolist (child (child-mounts backend mount))
     (destroy-mount backend child nil))
   (let ((covered (and (not root) (covered-p mount))))
-    (when (and (not root) (not covered) (mount-attached mount))
+    (when (and (mount-attached mount)
+               (if root
+                   ;; its place in the parent has something of its own
+                   (member (mount-placement mount) '(:item :row))
+                   (not covered)))
       (unplace-child backend (mount-placement mount) (mount-parent mount) mount))
     (forget-mount backend mount)
     (unless covered
@@ -136,10 +146,12 @@ parent's element goes with that element."
     (dolist (mount (shiftf (backend-fresh backend) '()))
       (when (eq mount (find-mount backend (mount-handle mount)))
         (restore-owned backend mount)))
+    (fill-stale backend)
     ;; oldest first: a window is up before the dialogs it owns
     (dolist (mount (copy-list (backend-toplevels backend)))
       (when (mount-attached mount)
         (present backend (shape-present (mount-shape mount)) mount)))
+    (fill-stale backend)
     (setf (backend-dirty backend) nil)
     ;; a chooser mounted in this batch is asked after it, from a posted message
     (when (backend-choosers backend)
