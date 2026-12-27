@@ -83,7 +83,7 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 | `tabs` | `tabs` | one `vbox` pane per tab; `:container` is the active pane |
 | `form` | `vbox` | `:container` the control |
 | `text`, `badge` | `label` | |
-| `code-block` | `text`, `MULTILINE`, `READONLY` | `VISIBLELINES` is its number of lines, up to 20 |
+| `code-block` | `text`, `MULTILINE`, `READONLY` | `VISIBLELINES` is its number of lines, up to 20; since 0.4.1 in the first installed of SF Mono, Menlo, Consolas, Liberation Mono, else IUP's `Monospace`, in the size of the other text |
 | `kv-list` | `gridbox`, two columns of `label` | |
 | `table` | `table` | |
 | `button`, `submit-button` | `button` | |
