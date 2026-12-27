@@ -60,6 +60,8 @@ there pump messages (IupShow), and a posted one must wait for the op to return."
           :documentation "Mounts of this batch with a prop the view owns.")
    (dirty :initform nil :accessor backend-dirty
           :documentation "True when an op changed what a mapped dialog lays out.")
+   (arrangements :initform '() :accessor backend-arrangements
+                 :documentation "What ui-backend-iup/layout keeps, one per container.")
    (code-font :initform nil :accessor backend-code-font
               :documentation "The font family of code blocks, once one was made."))
   (:documentation "A ui-backend that shows a program in native widgets through IUP 4.

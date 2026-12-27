@@ -4,6 +4,8 @@
                     (#:canvas #:canvas-protocol)
                     (#:headless #:stack-ui-headless)
                     (#:gallery #:stack-ui-gallery)
+                    (#:layout #:ui-layout)
+                    (#:layout-gallery #:ui-layout/gallery)
                     (#:backend #:ui-backend-iup)
                     (#:iup #:cl-stack-iup.ffi)
                     (#:fx #:rove-fixtures))
