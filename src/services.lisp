@@ -47,7 +47,11 @@ caret has no default there: an insert is dispatched here, as the :CHANGE it is."
                   (insert-at-caret mount (first payload))))
           (when (eq action :insert-text)
             (dispatch backend mount :change (field-text (mount-part mount :control)))))
-        (call-next-method))))
+        (multiple-value-prog1 (call-next-method)
+          ;; the only thing an agent does to an alert is to answer it
+          (when (and mount (eq :alert (mount-kind mount)))
+            (binding:with-iup-float-traps (ask-anew mount))
+            (post-message backend))))))
 
 (defmethod ui:backend-focus ((backend iup-backend) handle)
   (let* ((row (find-mount backend handle))
@@ -55,7 +59,9 @@ caret has no default there: an insert is dispatched here, as the :CHANGE it is."
          (mount (if (and row (shape-row (mount-shape row))) (collection-of row) row)))
     (when mount
       (binding:with-iup-float-traps
-          (iup:iup-set-focus (mount-part mount :control))
+          (if (mount-note mount :begins)
+              (begin-at-first-button mount)
+              (iup:iup-set-focus (mount-part mount :control)))
         (reveal mount)))
     nil))
 

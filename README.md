@@ -214,6 +214,14 @@ For a `text-input` and a `textarea` (0.5.0) an agent reads the caret and the sel
 
 A field with `:initial-value` (or `:initial-checked`, `:initial-open`, `:initial-active`) starts at that value and keeps what the person does with it. Built again under the same key path it shows that again.
 
+## Alerts (0.7.4)
+
+An alert takes the focus when it appears, on its first button, so put the safe answer first. When it asks something else (another `text`, `title`, `kind` or button list, a handler included) or was answered, it starts at its first button again. A redraw that changes none of these leaves the choice where the person put it. An alert that is not the active window takes no focus for this; it starts at the first button when the person comes back to it.
+
+In `run-ui`, a press or the close box answers the question that is drawn, once. What a person did while the program was busy, or right after an answer, is no answer to the next question. When the program keeps the alert, it can be answered again as soon as the program has handled the first answer. A driven run (`ui-run-step`) has no waiting input and ignores no press.
+
+When someone else answers and the next question has the same words and the same handlers, the backend is told of no change. Give each question a key of its own, or its number in the handlers.
+
 ## Threads
 
 IUP runs on one thread: the thread that calls `run-ui` (or `ui-run-start`) is the UI thread, and every op, callback and `iup-native-handle` call belongs to it. On macOS that must be the process's main thread (`backend-requires-main-thread-p` is true there); `run-ui` moves there by itself when it can.

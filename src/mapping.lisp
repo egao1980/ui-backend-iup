@@ -230,7 +230,8 @@ set the parts of MOUNT."))
           do (set-attribute box name value))
     (set-attribute buttons "GAP" "6")
     (setf (mount-part mount :label) label
-          (mount-part mount :container) buttons)))
+          (mount-part mount :container) buttons)
+    (ask-anew mount)))
 
 (defun wrapped-box (mount)
   "The vbox (:outer) around the control of MOUNT, put there when it is first asked for: it
@@ -841,6 +842,8 @@ of the children move into it, so they keep their state."
 
 (defmethod write-prop (backend mount (kind (eql :alert)) (prop (eql :buttons)) value)
   (let ((box (mount-part mount :container)))
+    ;; the focus goes with the old buttons
+    (ask-anew mount)
     (dolist (button (element-children box))
       (unregister-element backend button)
       (iup:iup-destroy button))

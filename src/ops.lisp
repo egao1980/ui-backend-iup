@@ -51,6 +51,8 @@
       (with-op (backend)
         (setf (mount-node mount) node
               (mount-prop mount prop) value)
+        (when (and (eq :alert (mount-kind mount)) (member prop *question-props*))
+          (ask-anew mount))
         (with-echo-mark (mount)
           (write-shown backend mount prop value))
         (hold-value mount)
@@ -152,6 +154,7 @@ parent's element goes with that element."
       (when (mount-attached mount)
         (present backend (shape-present (mount-shape mount)) mount)))
     (fill-stale backend)
+    (settle-questions backend)
     (setf (backend-dirty backend) nil)
     ;; a chooser mounted in this batch is asked after it, from a posted message
     (when (backend-choosers backend)

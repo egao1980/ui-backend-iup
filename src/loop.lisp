@@ -214,6 +214,7 @@ commits and steps are never re-entered."
                 (run-posts backend)
                 (when (and run (ui:ui-run-live-p run))
                   (ui:ui-run-step run))
+                (settle-questions backend)
                 (answer-choosers backend))
            (setf (backend-draining backend) nil)
            (when (shiftf (backend-repost backend) nil)
@@ -237,7 +238,9 @@ commits and steps are never re-entered."
   (declare (ignore run))
   (unless (quit-requested-p backend)
     (setf (backend-in-loop backend) t)
-    (unwind-protect (binding:with-iup-float-traps (iup:iup-main-loop))
+    (unwind-protect (binding:with-iup-float-traps
+                        (ask-all-anew backend)
+                      (iup:iup-main-loop))
       (setf (backend-in-loop backend) nil))))
 
 (defparameter *wait-slice* 0.005
@@ -248,6 +251,8 @@ commits and steps are never re-entered."
 (NIL). The posted messages delivered meanwhile do not step the run: the
 caller does."
   (let ((deadline (+ (now) seconds)))
+    (when (zerop (backend-waiting backend))
+      (binding:with-iup-float-traps (settle-questions backend)))
     (setf (backend-woken backend) nil)
     (incf (backend-waiting backend))
     (unwind-protect
