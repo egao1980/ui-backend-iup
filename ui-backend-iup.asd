@@ -1,5 +1,5 @@
 (defsystem "ui-backend-iup"
-  :version "0.7.3"
+  :version "0.7.4"
   :description "ui-protocol backend: native widgets through IUP 4 (Win32, Cocoa, GTK3)"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -18,6 +18,7 @@
                (:file "mapping")
                (:file "vocabulary")
                (:file "rows")
+               (:file "questions")
                (:file "callbacks")
                (:file "gestures")
                (:file "ops")
@@ -26,7 +27,7 @@
   :in-order-to ((test-op (test-op "ui-backend-iup/tests"))))
 
 (defsystem "ui-backend-iup/layout"
-  :version "0.7.3"
+  :version "0.7.4"
   :description "The constrained container of ui-layout in native widgets: load it to have it"
   :author "Nikolai Matiushev"
   :license "MIT"
@@ -63,6 +64,7 @@
                (:file "loop-test")
                (:file "thread-test")
                (:file "dialogs-test")
+               (:file "question-test")
                (:file "errors-test")
                (:file "secret-test")
                (:file "read-only-test")

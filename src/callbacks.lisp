@@ -53,8 +53,10 @@
      (:popover       :ih     "CLOSE_CB"        on-close          :ignore)
      (:popover       :ih-i   "FOCUS_CB"        on-popover-focus  :default)
      (:popover       :key    "K_ANY"           on-dialog-key     :handler)
-     (:alert         :ih     "CLOSE_CB"        on-close          :ignore)
+     (:alert         :ih     "CLOSE_CB"        on-alert-close    :ignore)
+     (:alert         :ih-i   "FOCUS_CB"        on-alert-focus    :default)
      (:alert-button  :ih     "ACTION"          on-alert-button   :default)
+     (:alert-button  :button "BUTTON_CB"       on-alert-press    :default)
      (:tray          :ih-iii "TRAYCLICK_CB"    on-tray-click     :default)
      (:timer         :ih     "ACTION_CB"       on-timer          :default)
      (:message       :post   "POSTMESSAGE_CB"  on-post-message   :handler)
@@ -501,11 +503,16 @@ under the pointer would take the button's release away from the control."
       (setf (mount-note mount :drop) '())
       (dispatch backend mount :drop files))))
 
+(defun on-alert-close (backend mount element)
+  (declare (ignore element))
+  (unless (eq :none (dismissal mount))
+    (answer-question backend mount :close)))
+
 (defun on-alert-button (backend mount element)
   (let* ((position (iup:iup-get-child-pos (mount-part mount :container) element))
          (button (and (not (minusp position)) (nth position (mount-prop mount :buttons)))))
     (when button
-      (dispatch backend mount :button (button-label button)))))
+      (answer-question backend mount :button (button-label button)))))
 
 (defun on-tray-click (backend mount element button pressed double)
   (declare (ignore element double))
