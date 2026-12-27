@@ -214,7 +214,14 @@ or when the run ended."
        run (lambda () (ui:backend-wait backend run 0.02))))))
 
 (defun tree-text (run)
-  (ui:ui-tree-text (ui:ui-tree :run run)))
+  "The tree of RUN as text, without the carets: a field nobody touched has its caret at the
+start on IUP, and the headless twin tells none."
+  (let ((text (ui:ui-tree-text (ui:ui-tree :run run))))
+    (loop for start = (search " (caret " text)
+          while start
+          do (setf text (concatenate 'string (subseq text 0 start)
+                                     (subseq text (1+ (position #\) text :start start))))))
+    text))
 
 (defun call-in-thread (thunk)
   "Call THUNK on a new thread -> (values result condition)."

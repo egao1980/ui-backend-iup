@@ -2,7 +2,7 @@
 
 `ui-protocol` backend that shows a program in native widgets through IUP 4 (`cl-stack-iup`): Win32 on Windows, Cocoa on macOS, GTK 3 on Linux. Slice U2 of [ui.md](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md).
 
-Needs `ui-protocol` 0.14.0 and `cl-stack-iup` 4.0.0.3. Loading the system loads the IUP library; no `load-*` call is needed.
+Needs `ui-protocol` 0.23.0 and `cl-stack-iup` 4.0.0.3. Loading the system loads the IUP library; no `load-*` call is needed.
 
 ## Example
 
@@ -124,6 +124,18 @@ A table shows the rows the program gives it. Clicking a sortable column header s
 ## Read-only fields
 
 `:read-only t` on an input (0.3.0): a person can focus it and copy, not change it. A text gets `READONLY`. IUP has nothing like it for a toggle, a list and a datepick: they look as before, and a change a person makes is put back and sends no event. The program changes the field as usual.
+
+## The caret of a text field
+
+For a `text-input` and a `textarea` (0.5.0) an agent reads the caret and the selection and sets them (`:select-text`), and writes at the caret (`:insert-text`), as in ui-protocol's [The caret of a text field](https://github.com/egao1980/cl-stack/blob/main/docs/capabilities/ui.md#the-caret-of-a-text-field). `backend-capabilities` say `:text-selection t`.
+
+- Indices are Lisp characters. IUP counts them so on Win32, GTK and Cocoa: a character outside the BMP is one, and so is a line end.
+- A field nobody touched has its caret at the start.
+- When the program changes the text of a field the caret keeps its index. A text the field shows already is not written again, so the undo of what a person typed stays.
+- **Undo.** In a `text-input` on Windows one undo takes the whole insert back. The multiline edit control of a `textarea` does less: its undo brings back what was replaced and leaves the inserted text. GTK 3 has no undo. Cocoa was not checked. A program that answers with another text than the field shows clears the undo.
+- **Which end of a selection the caret is at** Win32 tells only for the field with the focus, and Cocoa never. There a selection counts as made forwards, unless an agent made it.
+
+A field with `:initial-value` (or `:initial-checked`, `:initial-open`, `:initial-active`) starts at that value and keeps what the person does with it. Built again under the same key path it shows that again.
 
 ## Threads
 

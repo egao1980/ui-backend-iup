@@ -20,17 +20,28 @@ other action has no native state to set first.")
                   *perform-props*)))
 
 (defmethod ui:backend-perform ((backend iup-backend) handle action payload)
-  "Native state first, under the echo mark, then the protocol's dispatch."
+  "Native state first, under the echo mark, then the protocol's dispatch. What is done at the
+caret has no default there: an insert is dispatched here, as the :CHANGE it is."
   (let* ((mount (find-mount backend handle))
          (prop (and mount (perform-prop action (mount-kind mount)))))
     (when prop
       (binding:with-iup-float-traps
-        (setf (mount-prop mount prop) (first payload))
+          (setf (mount-prop mount prop) (first payload))
         (with-echo-mark (mount)
           (write-shown backend mount prop (first payload)))))
     (when (member action *chooser-answers*)
       (setf (backend-choosers backend) (delete handle (backend-choosers backend))))
-    (call-next-method)))
+    (if (and mount
+             (member action '(:select-text :insert-text))
+             (member (mount-kind mount) *caret-kinds*))
+        (binding:with-iup-float-traps
+            (with-echo-mark (mount)
+              (if (eq action :select-text)
+                  (put-caret mount (first payload) (second payload))
+                  (insert-at-caret mount (first payload))))
+          (when (eq action :insert-text)
+            (dispatch backend mount :change (field-text (mount-part mount :control)))))
+        (call-next-method))))
 
 (defmethod ui:backend-focus ((backend iup-backend) handle)
   (let ((mount (find-mount backend handle)))

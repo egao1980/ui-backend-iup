@@ -56,6 +56,8 @@ there pump messages (IupShow), and a posted one must wait for the op to return."
    (timers :initform '() :accessor backend-timers)
    (garbage :initform '() :accessor backend-garbage
             :documentation "Elements to destroy outside their own callback.")
+   (fresh :initform '() :accessor backend-fresh
+          :documentation "Mounts of this batch with a prop the view owns.")
    (dirty :initform nil :accessor backend-dirty
           :documentation "True when an op changed what a mapped dialog lays out.")
    (code-font :initform nil :accessor backend-code-font
@@ -187,6 +189,7 @@ timer, or a keyword) as ROLE."
 (defmethod ui:backend-capabilities ((backend iup-backend))
   (list :multiple-windows t
         :tray t
+        :text-selection t
         :native-file-dialog (and (iup-backend-native-dialogs-p backend) t)))
 
 (defmethod ui:backend-ui-thread-p ((backend iup-backend))

@@ -224,9 +224,7 @@ control, in the control's place."
     (:code-block :text :control "VALUE" text-of)
     (:button :label :control "TITLE" title-text)
     (:submit-button :label :control "TITLE" title-text)
-    (:text-input :value :control "VALUE" text-of)
     (:text-input :placeholder :control "CUEBANNER" plain-text)
-    (:textarea :value :control "VALUE" text-of)
     (:textarea :rows :control "VISIBLELINES" rows-text)
     (:textarea :placeholder :control "CUEBANNER" plain-text)
     (:number-input :value :control "VALUE" text-of)
@@ -311,10 +309,11 @@ method has no native side."))
 
 (defun replace-text (backend mount)
   "Put a new text control in the place of MOUNT's, with PASSWORD as the node says
-now: a mapped control does not change it. What the control holds stays."
+now: a mapped control does not change it. What the control holds stays, and its selection."
   (let* ((shape (mount-shape mount))
          (old (mount-part mount :control))
          (text (attribute old "VALUE"))
+         (place (and (mapped-p old) (multiple-value-list (text-place mount))))
          (parent (iup:iup-get-parent old))
          (new (create-element (iup-control-class backend (mount-node mount)))))
     (prepare-control backend shape new)
@@ -329,6 +328,8 @@ now: a mapped control does not change it. What the control holds stays."
     (iup:iup-destroy old)
     (write-props backend mount (mount-props mount))
     (set-attribute new "VALUE" text)
+    (when (and place (mapped-p new))
+      (put-caret mount (first place) (second place)))
     (setf (backend-dirty backend) t)))
 
 (defun write-secret (backend mount)
@@ -368,6 +369,49 @@ hide goes: its text is on the screen; the first one's class is signalled after a
         for default = (assoc prop *native-defaults*)
         unless (and default (eql value (cdr default)))
           do (write-shown backend mount prop value)))
+
+;;; What the view owns (:INITIAL-VALUE and its like): the new control starts at the value,
+;;; and a later one changes nothing it shows.
+
+(defun reported-props (mount)
+  "((event prop initial-prop) ...) of the node at MOUNT."
+  (ui:ui-reported-props (class-name (class-of (mount-node mount)))))
+
+(defun initial-prop-p (mount prop)
+  (and (find prop (reported-props mount) :key #'third) t))
+
+(defun started-props (mount props)
+  "PROPS with the initial value of what the view owns as the value itself."
+  (let ((started (copy-alist props)))
+    (loop for (nil prop initial) in (reported-props mount)
+          for cell = (and initial (assoc initial started))
+          when cell
+            do (push prop (mount-note mount :owned))
+               (setf started (remove prop started :key #'first)
+                     (first (assoc initial started)) prop))
+    started))
+
+(defun key-path (backend mount)
+  "The key path of the node at MOUNT."
+  (loop with path = '()
+        for above = mount then (mount-parent above)
+        while above
+        do (push (ui:ui-handle-key (backend-run backend) (mount-handle above)) path)
+        finally (return path)))
+
+(defun restore-owned (backend mount)
+  "The node at MOUNT was built in this commit: what the display's record has of the props the
+view owns wins over their initial values."
+  (loop for (prop value) on (handler-case (ui:ui-node-state (key-path backend mount)
+                                                            :run (backend-run backend))
+                              (ui:ui-not-actionable () '()))
+          by #'cddr
+        when (and (member prop (mount-note mount :owned))
+                  (not (eq value :redacted))
+                  (not (equal value (mount-prop mount prop))))
+          do (setf (mount-prop mount prop) value)
+             (with-echo-mark (mount)
+               (write-shown backend mount prop value))))
 
 ;;; every node
 
@@ -425,6 +469,16 @@ written it."
 (defmethod write-prop (backend mount (kind (eql :code-block)) (prop (eql :text)) value)
   (call-next-method)
   (set-attribute (mount-part mount :control) "VISIBLELINES" (code-lines value)))
+
+;;; the texts with a caret
+
+(defmethod write-prop (backend mount (kind (eql :text-input)) (prop (eql :value)) value)
+  (declare (ignore backend))
+  (write-field-text mount (text-of value)))
+
+(defmethod write-prop (backend mount (kind (eql :textarea)) (prop (eql :value)) value)
+  (declare (ignore backend))
+  (write-field-text mount (text-of value)))
 
 (defun write-window-size (mount)
   (set-attribute (mount-part mount :control) "RASTERSIZE"
