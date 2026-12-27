@@ -67,10 +67,11 @@
         when (and (stringp name) (eql 0 (search "layout:" name))) collect name))
 
 (defun resize-window (run width height)
-  "What a person does at the border of the window W."
+  "What a person does at the border of the window W, which is shown: GTK gives an unshown
+one no new size."
   (set-native run '("w") "RASTERSIZE" (format nil "~Dx~D" width height))
   (iup:iup-refresh (native run '("w")))
-  (pump run))
+  (pump run 0.2))
 
 (defmacro with-log-lines ((lines) &body body)
   "BODY with LINES a function that answers what was logged."
@@ -111,7 +112,7 @@
     (ng (scrolls-p run :across))))
 
 (deftest a-resize-is-solved-again
-  (with-iup-run (run (panes))
+  (with-iup-run (run (panes) :backend (make-backend :show :inactive))
     (dolist (size '((700 500) (420 300) (610 333)))
       (apply #'resize-window run size)
       (ok (< (- (first size) 60) (size-fact run '("w" "box") :width) (first size))
@@ -265,7 +266,7 @@
          :key "w")))
 
 (deftest a-program-can-choose-by-the-size
-  (with-iup-run (run (make-instance 'recorder :view 'chosen-view))
+  (with-iup-run (run (make-instance 'recorder :view 'chosen-view) :backend (make-backend :show :inactive))
     (flet ((chosen () (attr run '("w" "which") "TITLE")))
       (ok (equal "narrow" (chosen)))
       (resize-window run 800 300)
