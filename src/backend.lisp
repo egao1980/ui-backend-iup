@@ -94,7 +94,7 @@ is not served there: it is posted again when the outermost op returns."
   shape
   (props '())                           ; alist, as last written
   (secret nil)                          ; true when it is drawn as a secret (ASK-SECRECY)
-  (parts '())                           ; plist :outer :control :container :label
+  (parts '())                           ; plist :outer :control :container :label :viewport
   (parent nil)                          ; the parent's mount, once inserted
   (children '())                        ; child handles in protocol order, mounted or not
   (placement nil)                       ; how it sits in its parent, once inserted

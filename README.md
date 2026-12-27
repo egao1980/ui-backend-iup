@@ -45,8 +45,9 @@ Package `ui-backend-iup`.
 | `iup-backend` | The backend class. Initargs `:show`, `:native-dialogs`. |
 | `make-iup-backend` `&key (show t) (native-dialogs show)` | A new backend. Does not open IUP: `backend-start` does. |
 | `iup-backend-show`, `iup-backend-native-dialogs-p` | Readers of the two options. |
-| `iup-native-handle` `run key-path &key (part :control)` | The `Ihandle*` of a mounted node's part: `:control`, `:outer`, `:container` or `:label`. `NIL` when no node is there or it has no such part. UI thread only (`ui-wrong-thread` otherwise). |
+| `iup-native-handle` `run key-path &key (part :control)` | The `Ihandle*` of a mounted node's part: `:control`, `:outer`, `:container`, `:label`, or `:viewport` (the scrollbox of a window, a dialog or an alert). `NIL` when no node is there or it has no such part. UI thread only (`ui-wrong-thread` otherwise). |
 | `iup-control-class` `backend node` | Generic. The IUP class of the node's `:control`, a string; `NIL` for a node the backend does not show. Specialise it on a subclass to map a class to another IUP control. |
+| `iup-work-areas` `backend` | Generic (0.4.0). The work areas of the monitors, a list of `(x y width height)` in pixels, the main monitor's first. No window grows larger than the one it is on. Specialise it on a subclass to keep windows smaller. |
 | `iup-choose-files` `backend handle` | Generic. Called for a mounted file chooser when `native-dialogs` is true; `handle` is its `filedlg`. Returns the chosen paths, `NIL` when cancelled. The default method runs `IupPopup`. |
 | `iup-call-error`, `iup-call-error-function` | An IUP call failed; the reader gives the C function's name. Inside an op it reaches the program as the `cause` of `ui-protocol:ui-backend-error`. |
 | `iup-unmaskable-secret`, `iup-unmaskable-secret-class` | A secret node of a class IUP can only show in clear (see Secrets); the reader gives the node class. Also a `cause` of `ui-backend-error`. |
@@ -66,9 +67,9 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 
 | Node | IUP control | Parts |
 |------|-------------|-------|
-| `window` | `dialog` | `:container` a `vbox`; a `menu-bar` child is the dialog's `MENU` |
-| `dialog` | `dialog` | `:container` a `vbox`; `PARENTDIALOG` is the window above |
-| `alert` | `dialog` | `:label` the text; `:container` an `hbox` with one `button` per entry of `buttons` |
+| `window` | `dialog` | `:viewport` a `scrollbox`, `:container` a `vbox` in it; a `menu-bar` child is the dialog's `MENU` |
+| `dialog` | `dialog` | `:viewport` and `:container` as in a window; `PARENTDIALOG` is the window above |
+| `alert` | `dialog` | `:viewport` a `scrollbox`; `:label` the text; `:container` an `hbox` with one `button` per entry of `buttons` |
 | `file-chooser` | `filedlg` | |
 | `tray` | `tray` | a `menu` child is the tray's `MENU`; on GTK, whose tray (XEmbed) has no `MENU`, the backend keeps the menu and pops it up on a press of button 3 |
 | `menu-bar` | `menu` | `:container` the control |
@@ -82,21 +83,29 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 | `tabs` | `tabs` | one `vbox` pane per tab; `:container` is the active pane |
 | `form` | `vbox` | `:container` the control |
 | `text`, `badge` | `label` | |
-| `code-block` | `text`, `MULTILINE`, `READONLY` | |
+| `code-block` | `text`, `MULTILINE`, `READONLY` | `VISIBLELINES` is its number of lines, up to 20 |
 | `kv-list` | `gridbox`, two columns of `label` | |
 | `table` | `table` | |
 | `button`, `submit-button` | `button` | |
 | `text-input`, `number-input` | `text` | with a `label` prop: `:outer` a `vbox` of `:label` and the control |
-| `textarea` | `text`, `MULTILINE` | same |
+| `textarea` | `text`, `MULTILINE` | same; `VISIBLELINES` is `rows`, 3 when the program gives none |
 | `date-input` | `datepick` | same |
 | `select-input` | `list`, `DROPDOWN` | same |
 | `checkbox` | `toggle` | |
 
 `:enabled nil` is `ACTIVE=NO` on the control. `:visible nil` hides `:outer` and frees its room (`VISIBLE=NO`, `FLOATING=IGNORE`).
 
-`text-input`, `number-input` and `textarea` are as wide as their container (`EXPAND=HORIZONTAL`). A `select-input` is as wide as its widest option.
+`text-input`, `number-input`, `textarea` and `code-block` are as wide as their container (`EXPAND=HORIZONTAL`). A `select-input` is as wide as its widest option. A field with a `label` begins and ends where one without does.
+
+### Sizes
 
 A window or dialog opens at the natural size of its content, or at the `:width` and `:height` the program gives. When a later commit makes the content need more room, it grows to fit. It never shrinks by itself, and a size the user or the program chose stays while the content needs no more than before.
+
+Since 0.4.0 it stops at the work area (the screen without the taskbar or the menu bar) of the monitor it is on, both when it opens and when it grows. What does not fit is reached by scrolling: with the scrollbar, with the wheel, and a control that gets the focus from the Tab key or from the program is scrolled to. A window that would reach past an edge after it grew is moved back, no further than needed. A size the program gives may be larger than the work area; the window then opens with its top left corner in it. A maximized or minimized window is left alone until it is neither.
+
+A code block longer than 20 lines scrolls inside itself, and so does the text of a `textarea` with more lines than its `rows`.
+
+IUP tells the work area of the main monitor only: another monitor is taken to keep as much room for a taskbar. When a window the user made smaller hides less than a scrollbar's width of its content, IUP's scrollbox does not scroll to that rest.
 
 Not shown: `drawing-view`, `chart`, and the canvas-only classes `file-input` and `live-region`. `backend-supports-p` is false for them and the protocol's unsupported-node handling applies (`use-placeholder` shows a label, `skip-node` leaves the node out).
 
@@ -142,7 +151,9 @@ cl-repo install
 cl-repo test
 ```
 
-The tests open real IUP elements, unshown, so they need a display: on Linux, GTK 3 and an X server (CI installs `libgtk-3-0` and `xvfb` and starts Xvfb through `scripts/ci/`). Nothing is skipped on any system.
+The tests open real IUP elements, unshown, so they need a display: on Linux, GTK 3 and an X server (CI installs `libgtk-3-0` and `xvfb` and starts Xvfb through `scripts/ci/`). One test, which turns the mouse wheel with a Windows message, is skipped elsewhere.
+
+On Windows the tests run in a second Lisp on a private desktop (`cl-stack-accesskit/desktop`): no window comes to the one you work on, and the run ends if one did. Run by hand in a Lisp on your own desktop, they refuse to start a backend.
 
 ## License
 

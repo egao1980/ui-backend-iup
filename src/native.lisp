@@ -95,7 +95,13 @@ with the element that holds them."
 
 (defun yes-no (value) (if value "YES" "NO"))
 
+(defun yes-p (value) "True when VALUE is IUP's YES." (equalp value "YES"))
+
 (defun on-off (value) (if value "ON" "OFF"))
+
+(defun size-text (width height)
+  (and (or width height)
+       (format nil "~@[~D~]x~@[~D~]" (and width (round width)) (and height (round height)))))
 
 (defun open-close (value) (if value "OPEN" "CLOSE"))
 
@@ -118,6 +124,20 @@ with the element that holds them."
 (defun number-text (value)
   "An integer attribute; NIL leaves the attribute unset."
   (and value (princ-to-string value)))
+
+(defparameter *default-rows* 3 "The rows a textarea shows when the program names none.")
+
+(defun rows-text (value)
+  (number-text (if (and (integerp value) (plusp value)) value *default-rows*)))
+
+(defparameter *most-code-lines* 20 "A code block with more lines scrolls inside itself.")
+
+(defun code-lines (value)
+  "The lines to show of the code VALUE; a newline at its end starts none."
+  (let* ((text (text-of value))
+         (end (position #\Newline text :from-end t :test-not #'eql)))
+    (number-text (min *most-code-lines*
+                      (1+ (count #\Newline text :end (if end (1+ end) 0)))))))
 
 (defun plain-text (value)
   "A string attribute; NIL leaves the attribute unset."
