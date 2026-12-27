@@ -98,6 +98,28 @@ classes it is an instance of. NIL when the backend does not show it."
                  (some (lambda (class) (typep node class)) (shape-classes shape)))
                *shapes*)))
 
+(defparameter *code-fonts* '("SF Mono" "Menlo" "Consolas" "Liberation Mono")
+  "The families a code block is shown in, best first: those the stylesheet of
+canvas-protocol names. The first one that is installed is taken.")
+
+(defun code-font (backend)
+  "The family code blocks are shown in; \"Monospace\", which IUP translates for each
+platform, when none of *CODE-FONTS* is installed."
+  (or (backend-code-font backend)
+      (setf (backend-code-font backend)
+            (let ((installed (format nil "~%~A" (or (iup:iup-get-global "FONTLIST") ""))))
+              (or (find-if (lambda (family)
+                             (search (format nil "~%~A~%" family) installed :test #'char-equal))
+                           *code-fonts*)
+                  "Monospace")))))
+
+(defun prepare-control (backend shape control)
+  "What the new CONTROL of a node of SHAPE has before any prop is written."
+  (loop for (name . value) in (shape-static shape)
+        do (set-attribute control name value))
+  (when (eq (shape-kind shape) :code-block)
+    (set-attribute control "FONTFACE" (code-font backend))))
+
 (defun mount-kind (mount)
   (shape-kind (mount-shape mount)))
 
@@ -295,8 +317,7 @@ now: a mapped control does not change it. What the control holds stays."
          (text (attribute old "VALUE"))
          (parent (iup:iup-get-parent old))
          (new (create-element (iup-control-class backend (mount-node mount)))))
-    (loop for (name . value) in (shape-static shape)
-          do (set-attribute new name value))
+    (prepare-control backend shape new)
     (set-attribute new "PASSWORD" (yes-no (mount-secret mount)))
     (register-callbacks backend mount new (shape-role shape))
     (insert-child parent old new)

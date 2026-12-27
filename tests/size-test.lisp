@@ -75,6 +75,52 @@
     (send-step run '(:a11y (:secret t)))
     (ok (equal "1" (attr run (in-card "code") "VISIBLELINES")))))
 
+(defun font-families (list)
+  "The families that IUP's global LIST names: one per line."
+  (split (or (iup:iup-get-global list) "") #\Newline))
+
+(defun monospace-p (run key)
+  "True when the control at KEY of the card has a font whose letters are equally wide:
+one IUP measured, or the platform's own monospace."
+  (let ((face (attr run (in-card key) "FONTFACE")))
+    (and (member face (cons "Monospace" (font-families "MONOSPACEFONTLIST"))
+                 :test #'string-equal)
+         t)))
+
+(deftest a-code-block-is-monospace
+  (with-iup-run (run (fields-run))
+    (ok (monospace-p run "code"))
+    (ok (not (monospace-p run "plain"))
+        "a textarea keeps the font of the dialog")
+    (ok (equal (attr run (in-card "plain") "FONTSIZE") (attr run (in-card "code") "FONTSIZE"))
+        "in the size of the other text")
+    (testing "a control made again for a secret has it too"
+      (send-step run '(:a11y (:secret t)))
+      (ok (monospace-p run "code"))
+      (send-step run '(:a11y nil))
+      (ok (monospace-p run "code")))))
+
+(deftest-parametrize a-code-block-fits-its-lines-at-any-font-size
+    ((percent) (100) (150) (200))
+  ;; a larger display scale makes the font larger, as DEFAULTFONTSIZE does here
+  (let ((opened (cl-stack-iup:open-iup))
+        (size (iup:iup-get-global "DEFAULTFONTSIZE")))
+    (unwind-protect
+         (progn
+           (iup:iup-set-str-global "DEFAULTFONTSIZE"
+                                   (princ-to-string (round (* percent (parse-integer size)) 100)))
+           (with-iup-run (run (fields-run))
+             (let ((line (second (size-of run (in-card "code") :control "CHARSIZE")))
+                   (four (height-of run "code")))
+               (ok (<= (* 4 line) four) "four lines fit")
+               (send-step run (list :code (lines 9)))
+               (ok (= (* 5 line) (- (height-of run "code") four)) "five more need five lines more")
+               (ok (= (first (size-of run '("w" "card") :container "CLIENTSIZE"))
+                      (first (size-of run (in-card "code"))))
+                   "it is as wide as its container"))))
+      (iup:iup-set-str-global "DEFAULTFONTSIZE" size)
+      (when opened (cl-stack-iup:close-iup)))))
+
 (deftest labelled-and-unlabelled-fields-line-up
   (with-iup-run (run (fields-run))
     (ok (= (left-of run "with") (left-of run "without") (left-of run "plain")

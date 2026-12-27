@@ -14,8 +14,7 @@
       (unwind-protect
            (let ((control (create-element (iup-control-class backend node)))
                  (kind (shape-kind shape)))
-             (loop for (name . value) in (shape-static shape)
-                   do (set-attribute control name value))
+             (prepare-control backend shape control)
              (build-parts backend kind mount control)
              (register-callbacks backend mount control (shape-role shape))
              (setf (mount-props mount) (copy-alist props)

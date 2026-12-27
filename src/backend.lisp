@@ -53,7 +53,9 @@ there pump messages (IupShow), and a posted one must wait for the op to return."
    (garbage :initform '() :accessor backend-garbage
             :documentation "Elements to destroy outside their own callback.")
    (dirty :initform nil :accessor backend-dirty
-          :documentation "True when an op changed what a mapped dialog lays out."))
+          :documentation "True when an op changed what a mapped dialog lays out.")
+   (code-font :initform nil :accessor backend-code-font
+              :documentation "The font family of code blocks, once one was made."))
   (:documentation "A ui-backend that shows a program in native widgets through IUP 4.
 One started IUP-BACKEND per process. Making one does not open IUP."))
 
