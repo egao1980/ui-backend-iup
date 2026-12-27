@@ -228,7 +228,9 @@ platform may move a control on the screen later than that."
   (let ((viewport (viewport-above mount))
         (control (mount-part mount :control))
         (label (mount-part mount :label)))
-    (when (and viewport (mapped-p control))
+    (when (and viewport (mapped-p control)
+               ;; a window or a dialog is in no scrollbox
+               (not (dialog-shape-p (mount-shape mount))))
       (multiple-value-bind (x y) (place-in-content control)
         (multiple-value-bind (width height) (size-attribute control "RASTERSIZE")
           (flet ((scrolled (at from to room)
