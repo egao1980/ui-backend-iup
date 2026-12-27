@@ -208,7 +208,8 @@ name as an upper-case keyword, then the value."
     (dispatch backend mount :submit (text-value mount))))
 
 (defun on-expander (backend mount element)
-  (dispatch backend mount :toggle (equal "OPEN" (attribute element "STATE"))))
+  (dispatch backend mount :toggle (equal "OPEN" (attribute element "STATE")))
+  (content-changed backend mount))
 
 (defun on-tab-change (backend mount element new old)
   (declare (ignore element old))

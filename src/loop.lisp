@@ -114,6 +114,8 @@ was never mounted."
               (backend-thread backend) nil
               (backend-toplevels backend) '()
               (backend-garbage backend) '()
+              (backend-fresh backend) '()
+              (backend-arrangements backend) '()
               (backend-in-loop backend) nil
               (backend-waiting backend) 0
               (backend-busy backend) 0

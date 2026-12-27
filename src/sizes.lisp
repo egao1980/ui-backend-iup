@@ -153,9 +153,22 @@ further than needed. One that is larger than AREA keeps its top left corner in i
 
 ;;; ---- Both, at commit ----
 
+(defgeneric measure-content (backend mount)
+  (:documentation "The dialog of MOUNT is mapped and about to be laid out: give the containers
+in it that place their children themselves (ui-backend-iup/layout) their natural size.")
+  (:method (backend mount)
+    (declare (ignore backend mount))))
+
+(defgeneric content-changed (backend mount)
+  (:documentation "The person changed the natural size of the node at MOUNT, inside an IUP
+callback. IUP lays its own containers out again; one of ui-backend-iup/layout has to follow.")
+  (:method (backend mount)
+    (declare (ignore backend mount))))
+
 (defun fit-new-dialog (backend mount owner)
   "The dialog of MOUNT is mapped and not shown yet: no larger than the work area, but for a
 size the program gave. OWNER: the dialog it belongs to, or NIL."
+  (measure-content backend mount)
   (iup:iup-refresh (mount-part mount :control))
   (note-content-size mount)
   (enlarge-dialog mount
@@ -168,6 +181,7 @@ size the program gave. OWNER: the dialog it belongs to, or NIL."
 than it has, up to the work area. It never gets smaller, and a size the user or the program
 chose stays while the content's natural size does not grow."
   (let ((dialog (mount-part mount :control)))
+    (measure-content backend mount)
     (iup:iup-refresh dialog)
     ;; a maximized or minimized one keeps its state; it is looked at again afterwards
     (unless (or (yes-p (attribute dialog "MAXIMIZED")) (yes-p (attribute dialog "MINIMIZED")))
@@ -202,7 +216,7 @@ platform may move a control on the screen later than that."
                       ;; its child sits at minus the scroll position
                       (add -1 element "POSITION")
                       (return (values x y)))
-                     ((member class '("frame" "tabs") :test #'string-equal)
+                     ((member class '("frame" "tabs" "backgroundbox") :test #'string-equal)
                       ;; what is in these is placed from their own corner
                       (add 1 above "POSITION")
                       (add 1 above "CLIENTOFFSET")))))))

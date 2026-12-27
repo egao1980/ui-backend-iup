@@ -83,6 +83,7 @@ Each node has a `:control` element. `:outer` is what sits in the parent (the con
 | `details` | `expander` | `:container` a `vbox` |
 | `tabs` | `tabs` | one `vbox` pane per tab; `:container` is the active pane |
 | `form` | `vbox` | `:container` the control |
+| ui-layout's `constrained` | `backgroundbox` | `:container` a `cbox` in it; needs `ui-backend-iup/layout` (see Constraints) |
 | `text`, `badge` | `label` | |
 | `code-block` | `text`, `MULTILINE`, `READONLY` | `VISIBLELINES` is its number of lines, up to 20; since 0.4.1 in the first installed of SF Mono, Menlo, Consolas, Liberation Mono, else IUP's `Monospace`, in the size of the other text |
 | `kv-list` | `gridbox`, two columns of `label` | |
@@ -107,6 +108,31 @@ Since 0.4.0 it stops at the work area (the screen without the taskbar or the men
 A code block longer than 20 lines scrolls inside itself, and so does the text of a `textarea` with more lines than its `rows`.
 
 IUP tells the work area of the main monitor only: another monitor is taken to keep as much room for a taskbar. When a window the user made smaller hides less than a scrollbar's width of its content, IUP's scrollbox does not scroll to that rest.
+
+### Constraints
+
+A program that uses `constrained`, the container of [ui-layout](https://github.com/egao1980/ui-layout), loads one more system (0.6.0). Without it the container is the stack it inherits from, and nothing here depends on `ui-layout`.
+
+```lisp
+(asdf:load-system "ui-backend-iup/layout")   ; needs ui-layout 0.4.0
+
+(layout:constrained
+ (list (ui:text "Navigation" :key "nav") (ui:textarea "notes" :key "notes"))
+ :key "work"
+ :constraints '((= (left "nav") 0) (= (top "nav") 0) (= (width "nav") 160)
+                (= (left "notes") (+ (right "nav") 8)) (= (right "notes") (width :self))
+                (>= (width "notes") 200)
+                (= (top "notes") 0) (= (bottom "notes") (height :self))))
+```
+
+The control is a `backgroundbox` that takes the room its parent gives; `:container` is a `cbox` in it with the children at whole pixels. When the user resizes the window, the children move with it.
+
+- **Size of the window.** The container reports the smallest size its constraints and contents allow, so a window opens and grows to fit them. In a smaller window the layout keeps that size and the window scrolls.
+- **Size facts.** After a commit or a resize the run holds the container's `:width` and `:height` and each child's `:natural-width` and `:natural-height`, in pixels, under the names of `ui-layout:layout-fact-name`; a `choose` can read them. IUP knows no least or largest size of a control, so there is no fact for one: state it as a constraint. A child in a secret container has no facts.
+- **A layout that cannot hold** keeps the last rectangles, and the report goes to the log once (`log-protocol`, a warning); for a secret container the log has no constraints. With no rectangles to keep, the children stand one below the other.
+- A rectangle smaller than a stack, a card or another box needs does not make what is in the box smaller: it reaches over the edge. A hidden child keeps its place.
+
+Medians on one machine (SBCL 2.6.11, Windows), texts of equal width in a row, a new width of the window: 0.9 ms for 3 children, 1.8 ms for 10, 4.2 ms for 30. The solver takes 0.01, 0.04 and 0.12 ms of that, IUP and Windows the rest.
 
 Not shown: `drawing-view`, `chart`, and the canvas-only classes `file-input` and `live-region`. `backend-supports-p` is false for them and the protocol's unsupported-node handling applies (`use-placeholder` shows a label, `skip-node` leaves the node out).
 
