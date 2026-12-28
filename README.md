@@ -214,11 +214,13 @@ For a `text-input` and a `textarea` (0.5.0) an agent reads the caret and the sel
 
 A field with `:initial-value` (or `:initial-checked`, `:initial-open`, `:initial-active`) starts at that value and keeps what the person does with it. Built again under the same key path it shows that again.
 
-## Alerts (0.7.4)
+## Alerts (0.7.4, 0.7.5)
 
 An alert takes the focus when it appears, on its first button, so put the safe answer first. When it asks something else (another `text`, `title`, `kind` or button list, a handler included) or was answered, it starts at its first button again. A redraw that changes none of these leaves the choice where the person put it. An alert that is not the active window takes no focus for this; it starts at the first button when the person comes back to it.
 
 In `run-ui`, a press or the close box answers the question that is drawn, once. What a person did while the program was busy, or right after an answer, is no answer to the next question. When the program keeps the alert, it can be answered again as soon as the program has handled the first answer. A driven run (`ui-run-step`) has no waiting input and ignores no press.
+
+No number of keys that wait answers a question nobody has seen (0.7.5; before, a second Enter did). Such keys do nothing, the Tab key too, but for Escape. The first key after them that counts is one pressed 50 ms after the last early Enter or later, so a person who goes on pressing gets an answer in; only a key held down does not. IUP on Windows needs 150 ms for each Enter on a button, also for one that is dropped: ten that wait hold the window for a second and a half.
 
 When someone else answers and the next question has the same words and the same handlers, the backend is told of no change. Give each question a key of its own, or its number in the handlers.
 
@@ -253,7 +255,7 @@ cl-repo install
 cl-repo test
 ```
 
-The tests open real IUP elements, unshown, so they need a display: on Linux, GTK 3 and an X server (CI installs `libgtk-3-0` and `xvfb` and starts Xvfb through `scripts/ci/`). One test, which turns the mouse wheel with a Windows message, is skipped elsewhere.
+The tests open real IUP elements, unshown, so they need a display: on Linux, GTK 3 and an X server (CI installs `libgtk-3-0` and `xvfb` and starts Xvfb through `scripts/ci/`). The tests that send Windows messages (the mouse wheel, keys that wait) run only there.
 
 On Windows the tests run in a second Lisp on a private desktop (`cl-stack-accesskit/desktop`): no window comes to the one you work on, and the run ends if one did. Run by hand in a Lisp on your own desktop, they refuse to start a backend.
 

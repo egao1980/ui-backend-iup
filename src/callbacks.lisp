@@ -55,6 +55,7 @@
      (:popover       :key    "K_ANY"           on-dialog-key     :handler)
      (:alert         :ih     "CLOSE_CB"        on-alert-close    :ignore)
      (:alert         :ih-i   "FOCUS_CB"        on-alert-focus    :default)
+     (:alert         :key    "K_ANY"           on-alert-key      :handler)
      (:alert-button  :ih     "ACTION"          on-alert-button   :default)
      (:alert-button  :button "BUTTON_CB"       on-alert-press    :default)
      (:tray          :ih-iii "TRAYCLICK_CB"    on-tray-click     :default)
