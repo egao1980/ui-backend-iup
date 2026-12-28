@@ -21,13 +21,13 @@
   (unless (eq :focus (mount-note mount :asked))
     (setf (mount-note mount :asked) (if (focus-in-p mount) :focus t))))
 
-(defun read-later (backend mount)
-  "MOUNT takes no answer before its question is on the screen: a timer comes after the input
-that waits, and on GTK a posted message after the drawing."
+(defun read-later (backend mount &optional (seconds 0))
+  "MOUNT takes no answer before its question is on the screen, and SECONDS more: a timer comes
+after the input that waits, and on GTK a posted message after the drawing."
   (let ((question (list mount)))
     (setf (mount-note mount :unread) question)
     (ui:backend-schedule
-     backend 0
+     backend seconds
      (lambda ()
        (ui:backend-call backend
                         (lambda ()
@@ -78,11 +78,32 @@ focus takes none: it :BEGINS there when the person comes back to it."
       (ask-anew mount)))
   (settle-questions backend))
 
+(defparameter *more-early-keys-seconds* 0.05
+  "After an early answer the next one counts this much later. It is longer than IUP needs from one
+waiting key to the next, and too short for a person to notice.")
+
+(defun early-p (backend mount)
+  "True while what a person does in the alert at MOUNT is about an older question, or none."
+  (and (backend-in-loop backend)
+       (or (mount-note mount :asked) (mount-note mount :unread))))
+
+(defun on-alert-key (backend mount element key)
+  "An early key does nothing, so the Tab key does not move the choice either. Escape is as always.
+IUP on Windows does not ask here for Enter on a button: see ANSWER-QUESTION."
+  (declare (ignore element))
+  (if (and (early-p backend mount) (not (eql key iup:+k-esc+)))
+      :ignore
+      :continue))
+
 (defun answer-question (backend mount event &rest payload)
   "A person answers the alert at MOUNT with EVENT; an answer that is too early is none."
-  (unless (and (backend-in-loop backend)
-               (or (mount-note mount :asked) (mount-note mount :unread)))
-    (apply #'dispatch backend mount event payload)
-    (ask-anew mount)
-    ;; SETTLE-QUESTIONS comes after the answer, also when the program has no handler for it
-    (post-message backend)))
+  (cond ((not (early-p backend mount))
+         (apply #'dispatch backend mount event payload)
+         (ask-anew mount)
+         ;; SETTLE-QUESTIONS comes after the answer, also when the program has no handler for it
+         (post-message backend))
+        ((mount-note mount :unread)
+         ;; When a button gets Enter on Windows, IUP serves all input that waits, sleeps 150 ms and
+         ;; only then calls ACTION. So of two Enters that wait the second is called first, and the
+         ;; timer could come between them.
+         (read-later backend mount *more-early-keys-seconds*))))

@@ -197,3 +197,112 @@ redraw."
     (ok (eq :ok status))
     (ok (equal '(() ((1 :yes))) result)
         "not before the program had the first answer, and then again")))
+
+;;; ---- keys that wait (#40) ----
+
+(defun key-down (run key)
+  "K_ANY of the alert, as IUP calls it when KEY goes down in it -> its result."
+  (fire-i (native run '("main" "alert")) "K_ANY" key))
+
+(deftest a-key-from-before-the-question-does-nothing
+  (multiple-value-bind (model result status)
+      (call-in-loop
+       (asker)
+       (lambda (run)
+         (flet ((keys () (mapcar (lambda (key) (key-down run key)) (list iup:+k-cr+ 32 9 iup:+k-esc+))))
+           (wait-until-read run)
+           (list (in-ui run #'keys)
+                 (in-ui run (lambda () (press-answer run 0) (keys)))
+                 (progn (wait-until-read run) (in-ui run #'keys)))))
+       :backend (make-backend :show t))
+    (declare (ignore model))
+    (ok (eq :ok status))
+    (destructuring-bind (&optional read answered next) (and (listp result) result)
+      (let ((all (make-list 4 :initial-element iup:+iup-continue+)))
+        (ok (equal all read) "IUP goes on with a key of a question that was drawn")
+        (ok (equal (list iup:+iup-ignore+ iup:+iup-ignore+ iup:+iup-ignore+ iup:+iup-continue+)
+                   answered)
+            "not after the answer, but for Escape")
+        (ok (equal all next) "and with one of the next question")))))
+
+#+windows
+(defun post-key (run position key)
+  "KEY, a virtual key code, goes down and up in the button at POSITION: messages in the queue of
+the UI thread, as a keyboard makes them."
+  (let ((window (cl-stack-iup:iup-attribute-pointer (alert-button run position) "WID")))
+    (loop for (message flags) in '((#x100 #x1C0001) (#x101 #xC01C0001))
+          do (cffi:foreign-funcall "PostMessageW" :pointer window :uint message
+                                                  :uintptr key :intptr flags :int))))
+
+#+windows
+(defun answers-to-waiting-keys (&rest presses)
+  "PRESSES, (POSITION KEY) each, wait when question 2 comes; the program was busy. Once IUP is done
+with them, 150 ms for an Enter, one more Enter -> the answers before it and after it."
+  (nth-value
+   1 (call-in-loop
+      (asker)
+      (lambda (run)
+        (labels ((behind-the-question ()
+                   (ui:backend-call (ui:ui-run-backend run)
+                                    (lambda ()
+                                      (if (eql 2 (getf (ui:ui-model run) :number))
+                                          (loop for (position key) in presses
+                                                do (post-key run position key))
+                                          (behind-the-question))))))
+          (wait-until-read run)
+          (ui:ui-send '(:slow) run)
+          (sleep 0.1)
+          (behind-the-question)
+          (sleep (+ 1 (* 0.16 (length presses))))
+          (let ((early (answers run)))
+            (in-ui run (lambda () (post-key run 0 13)))
+            (sleep 0.5)
+            (list early (answers run)))))
+      :backend (make-backend :show t))))
+
+;; On GTK and Cocoa nothing posts a key to a window that is not in front.
+#+windows
+(deftest-parametrize keys-that-wait-answer-no-question
+    ((presses) :ids ("enter" "two-enters" "three-enters" "twenty-enters" "tab-and-two-enters"
+                     "space" "two-spaces")
+     ('((0 13)))
+     ('((0 13) (0 13)))
+     ('((0 13) (0 13) (0 13)))
+     ((make-list 20 :initial-element '(0 13)))
+     ;; the Tab key would have moved the focus to the second button
+     ('((0 9) (1 13) (1 13)))
+     ('((0 32)))
+     ('((0 32) (0 32))))
+  (ok (equal '(() ((2 :no))) (apply #'answers-to-waiting-keys presses))
+      "only the key pressed after the question was drawn"))
+
+#+windows
+(deftest two-real-enters-answer-one-question
+  (ok (equal '((1 :no))
+             (nth-value
+              1 (call-in-loop
+                 (asker)
+                 (lambda (run)
+                   (wait-until-read run)
+                   (in-ui run (lambda () (post-key run 0 13) (post-key run 0 13)))
+                   (sleep 0.8)
+                   (answers run))
+                 :backend (make-backend :show t))))))
+
+#+windows
+(deftest a-person-who-presses-on-is-not-locked-out
+  (ok (equal '((2 :no) (3 :no))
+             (nth-value
+              1 (call-in-loop
+                 (asker)
+                 (lambda (run)
+                   (wait-until-read run)
+                   (ui:ui-send '(:slow) run)
+                   ;; the first two while the program is busy; each of the others is new input
+                   (loop repeat 7
+                         do (sleep 0.21)
+                            (in-ui run (lambda () (when (> 4 (getf (ui:ui-model run) :number))
+                                                    (post-key run 0 13)))))
+                   (sleep 0.5)
+                   (answers run))
+                 :backend (make-backend :show t))))))
